@@ -37,11 +37,17 @@ button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;bord
 button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
 button.stop{background:linear-gradient(135deg,#b91c1c,#ef4444);color:#fff}
 button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
-#volrow{direction:ltr;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;z-index:30}
-#volrow button{font-size:16px;padding:6px 14px}
-#volSlider{flex:1;max-width:340px;height:28px;accent-color:var(--gold);cursor:pointer}
-#volLabel{font-size:17px;font-weight:800;min-width:52px;text-align:center}
-#volActual{font-size:12px;color:var(--mut);min-width:86px;text-align:left}
+#volrow{direction:ltr;display:flex;align-items:center;justify-content:center;gap:12px;margin:12px auto 0;z-index:30;width:min(100%,460px);padding:7px 16px;background:rgba(255,255,255,.035);border:1px solid rgba(232,182,76,.22);border-radius:999px}
+#volrow button{flex:none;width:26px;height:26px;padding:0;display:grid;place-items:center;background:none;border:1px solid rgba(255,255,255,.16);border-radius:50%;color:var(--gold);font-size:16px;font-weight:400;line-height:1}
+#volrow button:active{background:rgba(232,182,76,.16)}
+#volSlider{--fill:80%;flex:1;min-width:0;height:22px;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer}
+#volSlider::-webkit-slider-runnable-track{height:3px;border-radius:999px;background:linear-gradient(90deg,var(--gold) var(--fill),rgba(255,255,255,.16) var(--fill))}
+#volSlider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;background:var(--gold);border:2px solid #000;box-shadow:0 0 0 1px rgba(232,182,76,.55)}
+#volSlider::-moz-range-track{height:3px;border-radius:999px;background:rgba(255,255,255,.16)}
+#volSlider::-moz-range-progress{height:3px;border-radius:999px;background:var(--gold)}
+#volSlider::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--gold);border:2px solid #000;box-shadow:0 0 0 1px rgba(232,182,76,.55)}
+#volLabel{flex:none;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--gold);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+#volActual{flex:none;font-size:10px;color:var(--mut);opacity:.65;text-align:left;font-variant-numeric:tabular-nums}
 #pauseBtn,#stopBtn{display:none}
 body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
 body.playing #playBtn{display:none}
@@ -76,9 +82,9 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
       <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
     </div>
     <div id="volrow">
-      <button class="ghost" onclick="volumeDown()" aria-label="وطّي الصوت">🔉 −</button>
+      <button onclick="volumeDown()" aria-label="وطّي الصوت">−</button>
       <input id="volSlider" type="range" min="0" max="100" step="1" value="80" aria-label="الصوت">
-      <button class="ghost" onclick="volumeUp()" aria-label="علّي الصوت">🔊 +</button>
+      <button onclick="volumeUp()" aria-label="علّي الصوت">+</button>
       <span id="volLabel">80%</span><span id="volActual"></span>
     </div>
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div></div>
@@ -299,7 +305,7 @@ function fullyVol(){ // Android media-stream volume via Fully JS interface, if e
  return null;
 }
 function syncVolUI(){
- const s=$("volSlider"); if(s&&Number(s.value)!==curVol)s.value=curVol;
+ const s=$("volSlider"); if(s){if(Number(s.value)!==curVol)s.value=curVol; s.style.setProperty("--fill",curVol+"%");}
  const l=$("volLabel"); if(l)l.textContent=curVol+"%";
  const a=$("volActual"); if(!a)return;
  let yt=null; try{if(player&&ytReady&&player.getVolume)yt=Math.round(player.getVolume());}catch(e){}
