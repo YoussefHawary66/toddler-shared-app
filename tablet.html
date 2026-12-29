@@ -193,10 +193,10 @@ function renderTasks(list){
 const tag=document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",
-  playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3},
+  playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
   events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
           onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();} if(e.data===YT.PlayerState.PAUSED||e.data===YT.PlayerState.ENDED){saveLast();force144();} },
-          onPlaybackQualityChange:e=>{ if(e.data!=="tiny")force144(); }}});
+          onPlaybackQualityChange:e=>{ if(e.data!=="tiny"){force144(); setTimeout(enforce144,1200);} }}});
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
 let recitersCache=null, mode="youtube";
@@ -240,12 +240,45 @@ function loadLast(){try{return JSON.parse(localStorage.getItem("tabletLastVideo"
 setInterval(()=>{if(playing)saveLast();},2000);
 window.addEventListener("beforeunload",saveLast);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)saveLast();});
-function force144(){ // always 144p (Youssef rule) — YT may still override on some videos
- if(!player)return;
- try{player.setPlaybackQuality("tiny");}catch(e){}
- try{if(player.setPlaybackQualityRange)player.setPlaybackQualityRange("tiny","tiny");}catch(e){}
+/* Always 144p (Youssef rule). YouTube deprecated setPlaybackQuality and often
+   ignores it (auto quality), so enforce harder: suggestedQuality:"tiny" on
+   every load, and if playback still isn't tiny, reload the same video at the
+   same second with suggestedQuality tiny — throttled, max 3 tries per video
+   so it can never loop. After that YT's own override wins (API limit). */
+let qFix={videoId:"",tries:0,last:0};
+function lowestQuality(){
+ try{const lv=player.getAvailableQualityLevels?player.getAvailableQualityLevels():[];
+  if(lv&&lv.length)return lv.includes("tiny")?"tiny":lv[lv.length-1];}catch(e){}
+ return "tiny";
 }
-setInterval(()=>{if(playing)force144();},2000);
+function force144(){
+ if(!player||!ytReady)return;
+ const q=lowestQuality();
+ try{player.setPlaybackQuality(q);}catch(e){}
+ try{if(player.setPlaybackQualityRange)player.setPlaybackQualityRange(q,q);}catch(e){}
+}
+function enforce144(){
+ if(!player||!ytReady||!playing)return;
+ let cur=""; try{cur=player.getPlaybackQuality?player.getPlaybackQuality():"";}catch(e){}
+ if(!cur||cur==="tiny")return;
+ force144();
+ const now=Date.now();
+ let vid=""; try{vid=(player.getVideoData()||{}).video_id||"";}catch(e){}
+ if(!vid)return;
+ if(qFix.videoId!==vid)qFix={videoId:vid,tries:0,last:0};
+ if(qFix.tries>=3||now-qFix.last<15000)return;
+ let state=-1; try{state=player.getPlayerState();}catch(e){}
+ if(state!==1&&state!==3)return; // only while PLAYING/BUFFERING
+ qFix.tries++; qFix.last=now;
+ try{
+  const pos=Math.floor(player.getCurrentTime?player.getCurrentTime():0);
+  let idx=-1; try{idx=player.getPlaylistIndex();}catch(e){}
+  if(idx>=0&&player.loadPlaylist)player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:idx,startSeconds:pos,suggestedQuality:"tiny"});
+  else player.loadVideoById({videoId:vid,startSeconds:pos,suggestedQuality:"tiny"});
+  setTimeout(force144,800); setTimeout(force144,2500);
+ }catch(e){}
+}
+setInterval(enforce144,1000);
 function playYoutube(){
  mode="youtube";
  $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block";
@@ -256,13 +289,14 @@ function playYoutube(){
   const resume=last&&last.videoId&&last.position>5&&(!last.duration||last.position<last.duration-10);
   if(resume){
    // Resume exact last video at saved position, keeping playlist context when index known.
-   if(last.index>=0&&player.loadPlaylist){player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:last.index,startSeconds:last.position});}
-   else player.loadVideoById({videoId:last.videoId,startSeconds:last.position});
+   if(last.index>=0&&player.loadPlaylist){player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:last.index,startSeconds:last.position,suggestedQuality:"tiny"});}
+   else player.loadVideoById({videoId:last.videoId,startSeconds:last.position,suggestedQuality:"tiny"});
    setTimeout(()=>{try{player.setShuffle(true);}catch(e){} force144();},3000);
    toast("▶ بكمّل آخر فيديو من "+Math.floor(last.position/60)+":"+String(last.position%60).padStart(2,"0"));
   }else{
    player.setShuffle(true);              // shuffle always (Youssef rule)
-   player.playVideoAt(1+Math.floor(Math.random()*89)); // shuffle, never first video
+   // loadPlaylist (not playVideoAt) so suggestedQuality tiny applies; never first
+   player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:1+Math.floor(Math.random()*89),suggestedQuality:"tiny"});
   }
   applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
   force144(); setTimeout(force144,1500); setTimeout(force144,4000);
@@ -290,7 +324,7 @@ function nextVideo(){ saveLast(); // shuffle-next (Youssef: اللي بعده sh
  try{
   player.setShuffle(true);
   let len=90; try{const pl=player.getPlaylist(); if(pl&&pl.length)len=pl.length;}catch(e){}
-  player.playVideoAt(1+Math.floor(Math.random()*(len-1))); // random, never first
+  player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:1+Math.floor(Math.random()*(len-1)),suggestedQuality:"tiny"}); // random, never first, 144p
   applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
