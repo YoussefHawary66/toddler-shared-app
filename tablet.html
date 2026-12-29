@@ -34,9 +34,15 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(18px,2.3vw,26px);line-height:1.5}
 .task.done{opacity:.45;text-decoration:line-through}
 #status{position:fixed;bottom:66px;left:22px;color:var(--mut);font-size:14px;z-index:30}
-#voiceBtn{position:fixed;bottom:12px;left:22px;z-index:31;font-size:15px;padding:10px 16px}
-#installBtn{position:fixed;bottom:12px;left:190px;z-index:31;font-size:15px;padding:10px 16px;display:none;border:1px solid rgba(232,182,76,.55)}
-#voiceBtn.on{background:linear-gradient(135deg,#047857,#2dd4bf);color:#fff}
+#voiceWrap{position:fixed;top:14px;right:14px;z-index:41;display:flex;align-items:center;gap:8px;direction:rtl}
+#voiceBtn{width:46px;height:46px;flex:none;padding:0;display:grid;place-items:center;background:transparent;border:1px solid rgba(232,182,76,.45);border-radius:50%;color:var(--gold);font-size:20px;line-height:1;box-shadow:none}
+#voiceBtn:active{background:rgba(232,182,76,.14)}
+#voiceBtn.on{border-color:var(--teal);color:var(--teal);animation:micPulse 1.6s ease-in-out infinite}
+#voiceBtn.err{border-color:#ef4444;color:#ef4444;animation:none}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,212,191,.35)}50%{box-shadow:0 0 0 9px rgba(45,212,191,0)}}
+#voiceStatus{display:none;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceStatus.show{display:block}
+#installBtn{position:fixed;bottom:12px;left:22px;z-index:31;font-size:15px;padding:10px 16px;display:none;border:1px solid rgba(232,182,76,.55)}
 #temprow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px}
 #tempblock{flex:none}
 #controls{direction:rtl;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px;z-index:30;margin-top:12px}
@@ -105,7 +111,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <div id="toast"></div>
 <div id="status">جاهز</div>
-<button id="voiceBtn" class="ghost" onclick="toggleVoice()">🎤 فعّل الصوت</button>
+<div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
 <button id="installBtn" class="ghost" onclick="installApp()">📲 ثبّت التطبيق</button>
 
 <script>
@@ -469,66 +475,105 @@ document.addEventListener("keydown",e=>{
 });
 
 
-/* ===== Voice activation (wake word, Arabic) =====
-   Works where SpeechRecognition exists (Chrome Android). Fully Kiosk's Android
-   WebView does not fully support Web Speech API and mic access is a PLUS feature,
-   so there the button reports that honestly instead of pretending. */
+/* ===== Voice activation (Arabic) =====
+   Honest support note: Brave exposes webkitSpeechRecognition but has no
+   Google cloud speech keys; on Android it routes to the platform speech API,
+   which can fail silently (service-not-allowed / network / no-speech).
+   So: explicit getUserMedia permission first, live status + error text on
+   screen, interim transcripts shown, strong commands accepted without the
+   wake word, long-press mic toggles wake-word requirement. */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recog=null, voiceOn=false, awakeUntil=0, voiceRestart=null;
-function normAr(t){return (t||"").toLowerCase().replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").trim();}
-function voiceUI(){const b=$("voiceBtn");b.classList.toggle("on",voiceOn);b.textContent=voiceOn?"🎤 بسمعك… قول: يا ميوز":"🎤 فعّل الصوت";}
-function toggleVoice(){
- if(!SR){toast("🎤 الصوت مش مدعوم في Fully Kiosk — افتح نفس اللينك في Chrome وفعّله من هناك");setStatus("الصوت: غير مدعوم هنا");return;}
- voiceOn=!voiceOn; localStorage.setItem("tabletVoice",voiceOn?"1":"0"); voiceUI();
- if(voiceOn){startVoice();toast("🎤 قول: يا ميوز، شغّل القرآن");}
- else{clearTimeout(voiceRestart); if(recog)try{recog.stop();}catch(e){} setStatus("الصوت مقفول");}
+let recog=null, voiceOn=false, awakeUntil=0, voiceRestart=null, voiceErr=false, recogLive=false;
+let wakeRequired=localStorage.getItem("tabletWake")!=="0"; // default on
+function normAr(t){return (t||"").toLowerCase().replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[؟?!.,،]/g," ").replace(/\s+/g," ").trim();}
+function voiceStatus(msg,show=true){const el=$("voiceStatus");el.textContent=msg;el.classList.toggle("show",show&&!!msg);}
+function voiceUI(){const b=$("voiceBtn");b.classList.toggle("on",voiceOn&&!voiceErr);b.classList.toggle("err",voiceErr);
+ if(!voiceOn)voiceStatus("",false);}
+async function toggleVoice(){
+ if(!SR){voiceErr=true;voiceUI();voiceStatus("الصوت غير مدعوم هنا — جرّب Chrome");toast("🎤 التعرف الصوتي غير مدعوم في المتصفح ده — افتح اللينك في Chrome");return;}
+ voiceOn=!voiceOn; voiceErr=false; localStorage.setItem("tabletVoice",voiceOn?"1":"0"); voiceUI();
+ if(voiceOn){
+   voiceStatus("بطلب إذن المايك…");
+   try{ // explicit permission prompt (PWA/Brave often never prompts from SR alone)
+     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+     stream.getTracks().forEach(t=>t.stop());
+   }catch(e){ voiceOn=false; voiceErr=true; localStorage.setItem("tabletVoice","0"); voiceUI();
+     voiceStatus("المايك مقفول — اسمح له من إعدادات التطبيق");
+     toast("🎤 المايك مقفول — اسمح للمايك وبعدين دوس 🎤 تاني"); return; }
+   voiceStatus(wakeRequired?"بسمعك… قول: يا ميوز شغّل القرآن":"بسمعك… قول الأمر على طول");
+   startVoice();
+ } else { clearTimeout(voiceRestart); if(recog)try{recog.abort();}catch(e){} recogLive=false; voiceUI(); }
 }
+/* tap = on/off, long-press = toggle wake-word requirement */
+(function(){const b=$("voiceBtn");let timer=null,long=false;
+ b.addEventListener("pointerdown",()=>{long=false;timer=setTimeout(()=>{long=true;
+   wakeRequired=!wakeRequired;localStorage.setItem("tabletWake",wakeRequired?"1":"0");
+   voiceStatus(wakeRequired?"كلمة التنبيه: شغالة (يا ميوز)":"من غير كلمة تنبيه — قول الأمر على طول");
+   toast(wakeRequired?"🎤 لازم تقول: يا ميوز الأول":"🎤 من غير يا ميوز، قول الأمر على طول");},650);});
+ b.addEventListener("pointerup",()=>{clearTimeout(timer);if(!long)toggleVoice();});
+ b.addEventListener("pointerleave",()=>clearTimeout(timer));
+})();
+const VOICE_ERRORS={"not-allowed":"المايك مقفول — اسمح له من إعدادات التطبيق",
+ "service-not-allowed":"خدمة التعرف مقفولة في المتصفح ده — جرّب Chrome",
+ "network":"مفيش اتصال لخدمة التعرف — جرّب Chrome",
+ "audio-capture":"مش لاقي مايك","language-not-supported":"العربي غير مدعوم هنا — جرّب Chrome",
+ "no-speech":"ما سمعتش حاجة… لسه بسمع","aborted":""};
 function startVoice(){
- if(!SR||!voiceOn)return;
- recog=new SR(); recog.lang="ar-EG"; recog.continuous=true; recog.interimResults=false; recog.maxAlternatives=3;
+ if(!SR||!voiceOn||recogLive)return;
+ recog=new SR(); recog.lang="ar-EG"; recog.continuous=true; recog.interimResults=true; recog.maxAlternatives=3;
+ recog.onstart=()=>{recogLive=true;voiceErr=false;voiceUI();
+   voiceStatus(wakeRequired?"بسمعك… يا ميوز + الأمر":"بسمعك… قول الأمر");};
+ recog.onspeechstart=()=>voiceStatus("سمعتك، بتكلم…");
  recog.onresult=e=>{
    for(let i=e.resultIndex;i<e.results.length;i++){
-     if(!e.results[i].isFinal)continue;
      const alts=[...e.results[i]].map(a=>a.transcript);
-     for(const raw of alts){ if(handleVoice(raw))break; }
+     if(!e.results[i].isFinal){ if(alts[0])voiceStatus("«"+alts[0]+"»"); continue; }
+     voiceStatus("سمعت: «"+alts[0]+"»");
+     let handled=false;
+     for(const raw of alts){ if(handleVoice(raw)){handled=true;break;} }
+     if(!handled)voiceStatus("سمعت: «"+alts[0]+"» — مش أمر معروف");
    }
  };
  recog.onerror=e=>{
-   if(e.error==="not-allowed"||e.error==="service-not-allowed"){
-     voiceOn=false; localStorage.setItem("tabletVoice","0"); voiceUI();
-     toast("🎤 المايك مقفول — اسمح للمايك من إعدادات التطبيق/المتصفح وبعدين فعّل الصوت");
-   }
+   const msg=VOICE_ERRORS[e.error]||("خطأ صوت: "+e.error);
+   if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="language-not-supported"){
+     voiceOn=false;voiceErr=true;localStorage.setItem("tabletVoice","0");voiceUI();voiceStatus(msg);toast("🎤 "+msg);
+   } else if(msg) voiceStatus(msg);
  };
- recog.onend=()=>{ if(voiceOn){clearTimeout(voiceRestart); voiceRestart=setTimeout(startVoice,500);} };
- try{recog.start();}catch(e){}
+ recog.onend=()=>{recogLive=false;
+   if(voiceOn){clearTimeout(voiceRestart);voiceRestart=setTimeout(startVoice,600);}};
+ try{recog.start();}catch(e){recogLive=false;
+   if(voiceOn){clearTimeout(voiceRestart);voiceRestart=setTimeout(startVoice,1200);}}
 }
+const STRONG_CMD=/(شغل|شغيل|افتح).*(قران)|اللي بعده|التالي|(علي|زود|ارفع) الصوت|(وطي|قلل|اخفض) الصوت|ايقاف مؤقت|وقف القران|اوقف القران/;
 function handleVoice(raw){
  const t=normAr(raw); if(!t)return false;
- const wake=t.match(/(?:يا\s*)?(ميوز|ميوس|muse|اليكسا|alexa)\b/);
+ const wake=t.match(/(?:يا\s*)?(ميوز|ميوس|موز|ال?ميوز|muse|اليكسا|alexa)(?=\s|$)/);
  let cmd=null;
  if(wake){ cmd=t.slice(wake.index+wake[0].length).trim();
-   if(!cmd){awakeUntil=Date.now()+7000; toast("🎤 أيوه يا يوسف؟"); return true;}
- } else if(Date.now()<awakeUntil){ cmd=t; }
+   if(!cmd){awakeUntil=Date.now()+8000;voiceStatus("أيوه يا يوسف؟ قول الأمر");toast("🎤 أيوه يا يوسف؟");return true;}
+ } else if(!wakeRequired||Date.now()<awakeUntil||STRONG_CMD.test(t)){ cmd=t; }
  else return false;
  awakeUntil=0;
  return execVoice(cmd,raw);
 }
 function execVoice(t,raw){
- const done=(msg,fn)=>{toast("🎤 "+msg); fn&&fn(); return true;};
+ const done=(msg,fn)=>{voiceStatus(msg);toast("🎤 "+msg);fn&&fn();return true;};
  if(/ايقاف مؤقت|وقف مؤقت|بوز|pause/.test(t))return done("إيقاف مؤقت ⏸",pauseQuran);
- if(/شغل|شغيل|افتح/.test(t)&&/قران|قرآن/.test(t))return done("بشغّل القرآن 🎧",playQuran);
+ if(/(شغل|شغيل|افتح)/.test(t)&&/قران/.test(t))return done("بشغّل القرآن 🎧",playQuran);
  if(/اللي بعده|التالي|غير|بدل|next/.test(t))return done("اللي بعده ⏭",nextVideo);
- if(/علي الصوت|اعلي|زود الصوت|ارفع الصوت/.test(t))return done("بعلي الصوت 🔊",volumeUp);
- if(/وطي|قلل الصوت|نقص الصوت|اخفض/.test(t))return done("بوطي الصوت 🔉",volumeDown);
+ if(/(علي|اعلي|زود|ارفع) الصوت/.test(t))return done("بعلي الصوت 🔊",volumeUp);
+ if(/(وطي|قلل|نقص|اخفض) الصوت/.test(t))return done("بوطي الصوت 🔉",volumeDown);
  if(/اكتم|اسكت خالص/.test(t))return done("كتم 🔇",()=>setVolume(0));
  if(/كمل|استأنف|رجع/.test(t))return done("بكمّل ▶",()=>{if(!playing)pauseQuran();});
  if(/وقف|اوقف|اقفل|طفي|stop/.test(t))return done("وقفت ⏹",stopQuran);
  if(/الساعه كام|الوقت/.test(t))return done($("clock").textContent,()=>announce("الساعة "+$("clock").textContent));
  if(/الصلاه|صلاه/.test(t))return done($("countdown").textContent,()=>announce($("countdown").textContent));
- toast("🎤 سمعتك: "+raw+" — جرّب: شغّل القرآن / وقّف / اللي بعده / علّي الصوت");
- return true;
+ voiceStatus("سمعت: «"+raw+"» — جرّب: شغّل القرآن");
+ return false;
 }
-if(localStorage.getItem("tabletVoice")==="1"&&SR){voiceOn=true;voiceUI();setTimeout(startVoice,1500);}
+if(localStorage.getItem("tabletVoice")==="1"&&SR){voiceOn=true;voiceUI();
+ voiceStatus("دوس 🎤 عشان الصوت يشتغل");} // browsers need a tap before mic
 
 renderTasks(); loadPrayers(); loadWeather(); tick();
 setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
