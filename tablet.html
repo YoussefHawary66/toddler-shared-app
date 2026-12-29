@@ -482,7 +482,7 @@ document.addEventListener("keydown",e=>{
    wake word, long-press mic toggles wake-word requirement. */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recog=null, voiceOn=false, awakeUntil=0, voiceRestart=null, voiceErr=false, recogLive=false;
-let wakeRequired=localStorage.getItem("tabletWake")!=="0"; // default on
+let wakeRequired=localStorage.getItem("tabletWake")==="1"; // default OFF: just say the command
 function normAr(t){return (t||"").toLowerCase().replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[؟?!.,،]/g," ").replace(/\s+/g," ").trim();}
 function voiceStatus(msg,show=true){const el=$("voiceStatus");el.textContent=msg;el.classList.toggle("show",show&&!!msg);}
 function voiceUI(){const b=$("voiceBtn");b.classList.toggle("on",voiceOn&&!voiceErr);b.classList.toggle("err",voiceErr);
@@ -499,7 +499,8 @@ async function toggleVoice(){
      voiceStatus("المايك مقفول — اسمح له من إعدادات التطبيق");
      toast("🎤 المايك مقفول — اسمح للمايك وبعدين دوس 🎤 تاني"); return; }
    voiceStatus(wakeRequired?"بسمعك… قول: يا ميوز شغّل القرآن":"بسمعك… قول الأمر على طول");
-   startVoice();
+   try{if(navigator.brave&&await navigator.brave.isBrave())voiceStatus("Brave صوته ضعيف — لو ما سمعش، افتحها في Chrome");}catch(e){}
+   setTimeout(startVoice,350);
  } else { clearTimeout(voiceRestart); if(recog)try{recog.abort();}catch(e){} recogLive=false; voiceUI(); }
 }
 /* tap = on/off, long-press = toggle wake-word requirement */
@@ -525,8 +526,14 @@ function startVoice(){
  recog.onresult=e=>{
    for(let i=e.resultIndex;i<e.results.length;i++){
      const alts=[...e.results[i]].map(a=>a.transcript);
-     if(!e.results[i].isFinal){ if(alts[0])voiceStatus("«"+alts[0]+"»"); continue; }
+     if(!e.results[i].isFinal){ if(alts[0]){voiceStatus("«"+alts[0]+"»");
+       // Android Chrome often delays finals: run a clear strong command from interim, once
+       const key=normAr(alts[0]);
+       if(STRONG_CMD.test(key)&&key!==window.__lastInterim){window.__lastInterim=key;handleVoice(alts[0]);
+         setTimeout(()=>{if(window.__lastInterim===key)window.__lastInterim="";},3000);}}
+       continue; }
      voiceStatus("سمعت: «"+alts[0]+"»");
+     if(normAr(alts[0])===window.__lastInterim)continue; // already ran from interim
      let handled=false;
      for(const raw of alts){ if(handleVoice(raw)){handled=true;break;} }
      if(!handled)voiceStatus("سمعت: «"+alts[0]+"» — مش أمر معروف");
