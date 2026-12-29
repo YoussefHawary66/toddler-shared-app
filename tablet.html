@@ -99,7 +99,7 @@ const CFG={
 const $=id=>document.getElementById(id);
 const token=(location.hash.match(/k=([^&]+)/)||[])[1]||"";
 let prayers={}, player=null, ytReady=false, playing=false;
-let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80;
+let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80; curVol=Math.max(0,Math.min(100,curVol));
 
 /* ===== Clock / dates ===== */
 function tick(){
@@ -179,8 +179,8 @@ const tag=document.createElement("script"); tag.src="https://www.youtube.com/ifr
 function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1},
-  events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} force144(); setStatus("جاهز — دوس شغّل القرآن");},
-          onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;force144();} },
+  events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); setStatus("جاهز — دوس شغّل القرآن");},
+          onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;applyVolume();force144(); setTimeout(applyVolume,600);} },
           onPlaybackQualityChange:e=>{ if(e.data!=="tiny")force144(); }}});
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
@@ -222,7 +222,7 @@ function playYoutube(){
  try{
   player.setShuffle(true);              // shuffle always (Youssef rule)
   player.playVideoAt(1+Math.floor(Math.random()*89)); // shuffle, never first video
-  player.setVolume(curVol);
+  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
   force144(); setTimeout(force144,1500); setTimeout(force144,4000);
  }catch(e){player.playVideo();}
  setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
@@ -249,6 +249,7 @@ function nextVideo(){ // shuffle-next (Youssef: اللي بعده shuffle برض
   player.setShuffle(true);
   let len=90; try{const pl=player.getPlaylist(); if(pl&&pl.length)len=pl.length;}catch(e){}
   player.playVideoAt(1+Math.floor(Math.random()*(len-1))); // random, never first
+  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
 }
@@ -257,9 +258,40 @@ function stopQuran(){
  $("audio").pause();
  playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
 }
-function setVolume(v,quiet){ v=Math.max(0,Math.min(100,Math.round(v))); curVol=v; localStorage.setItem("tabletVol",String(v));
- if(player)try{player.setVolume(v);}catch(e){} $("audio").volume=v/100;
- if(!quiet)toast("🔊 الصوت "+v+"%"); setStatus("الصوت "+v+"%"); }
+function applyVolume(){
+ // YouTube can reset volume/mute when a new video starts, so this is re-applied
+ // on ready, on PLAYING, after play/next, and by the enforcer below.
+ if(player&&ytReady){
+  try{
+   if(curVol>0&&player.unMute)player.unMute();
+   if(curVol===0&&player.mute)player.mute();
+   player.setVolume(curVol);
+  }catch(e){}
+ }
+ try{$("audio").volume=curVol/100; $("audio").muted=(curVol===0);}catch(e){}
+}
+function setVolume(v,quiet){
+ v=Math.max(0,Math.min(100,Math.round(Number(v)))); if(isNaN(v))return;
+ curVol=v; localStorage.setItem("tabletVol",String(v));
+ applyVolume(); setTimeout(applyVolume,300); setTimeout(applyVolume,1000);
+ if(!quiet){
+  // Toast the player's actual volume shortly after applying, not just the request.
+  setTimeout(()=>{
+   let actual=v;
+   try{if(player&&ytReady&&player.getVolume)actual=Math.round(player.getVolume());}catch(e){}
+   toast("🔊 الصوت "+actual+"%"); setStatus("الصوت "+actual+"%");
+  },450);
+ } else setStatus("الصوت "+v+"%");
+}
+// Enforcer: if YouTube/the device drifted from curVol while playing, put it back.
+setInterval(()=>{
+ if(!playing||!player||!ytReady)return;
+ try{
+  const actual=player.getVolume?Math.round(player.getVolume()):curVol;
+  const muted=player.isMuted?player.isMuted():false;
+  if(Math.abs(actual-curVol)>2||(curVol>0&&muted)||(curVol===0&&!muted))applyVolume();
+ }catch(e){}
+},2000);
 function volumeUp(){setVolume(curVol+10);} function volumeDown(){setVolume(curVol-10);}
 
 /* ===== Announcements (TTS) + toast ===== */
