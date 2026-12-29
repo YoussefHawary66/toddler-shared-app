@@ -8,11 +8,11 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#000;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
 body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);min-height:100vh;overflow:hidden}
-#dash{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding:16px;height:100vh;min-height:0}
-.card{background:#0a0a0a;border:1px solid var(--line);border-radius:22px;padding:16px;min-height:0;overflow:auto}
-#clock{direction:ltr;text-align:right;font-size:clamp(64px,11vw,130px);font-weight:800;line-height:1;letter-spacing:-2px}
-#date{direction:ltr;text-align:right;font-size:clamp(18px,2.4vw,28px);color:var(--gold);margin-top:8px}
-#hijri{direction:ltr;text-align:right;color:var(--mut);font-size:clamp(15px,2vw,22px);margin-top:4px}
+#dash{display:grid;grid-template-columns:1.3fr .85fr;gap:12px;padding:12px;height:100vh;min-height:0}
+.card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
+#clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
+#date{direction:ltr;text-align:right;font-size:clamp(15px,1.7vw,20px);color:var(--gold);margin-top:5px}
+#hijri{direction:ltr;text-align:right;color:var(--mut);font-size:clamp(13px,1.4vw,17px);margin-top:2px}
 h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .prayer-hero{display:flex;justify-content:space-between;align-items:baseline;color:var(--teal);font-weight:800;padding:2px 4px 8px;border-bottom:1px solid var(--line)}
 .prayer-hero .pname{font-size:clamp(26px,3.4vw,40px)}
@@ -22,34 +22,34 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .pchip b{color:var(--txt);direction:ltr;display:inline-block}
 .row{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
 .row.next{color:var(--teal);font-weight:800}
-#countdown{font-size:clamp(20px,3vw,34px);font-weight:800;margin-top:12px}
-#weather{font-size:clamp(28px,4vw,48px);font-weight:800}
+#countdown{font-size:clamp(16px,2vw,23px);font-weight:800}
+#weather{font-size:clamp(24px,3vw,36px);font-weight:800;line-height:1}
 .mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(18px,2.3vw,26px);line-height:1.5}
 .task.done{opacity:.45;text-decoration:line-through}
 #status{position:fixed;bottom:66px;left:22px;color:var(--mut);font-size:14px;z-index:30}
 #voiceBtn{position:fixed;bottom:12px;left:22px;z-index:31;font-size:15px;padding:10px 16px}
 #voiceBtn.on{background:linear-gradient(135deg,#047857,#2dd4bf);color:#fff}
-#temprow{display:flex;align-items:center;gap:18px;margin-top:14px}
+#temprow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px}
 #tempblock{flex:none}
-#controls{direction:rtl;display:flex;flex-direction:column;gap:8px;z-index:30}
-#controls button{font-size:16px;padding:10px 18px;white-space:nowrap}
+#controls{direction:rtl;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px;z-index:30;margin-top:12px}
+#controls button{font-size:14px;padding:8px 16px;white-space:nowrap}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
 button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
 button.stop{background:linear-gradient(135deg,#b91c1c,#ef4444);color:#fff}
 button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
 #pauseBtn,#stopBtn{display:none}
-body.playing #pauseBtn,body.playing #stopBtn{display:block}
+body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
 body.playing #playBtn{display:none}
-body.expanded #controls{position:fixed;right:12px;left:auto;bottom:auto;top:50%;transform:translateY(-50%);gap:8px}
-body.expanded #controls button{font-size:15px;padding:10px 14px;opacity:.92;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+body.expanded #controls{position:fixed;right:50%;transform:translateX(50%);bottom:14px;top:auto;margin:0;gap:8px}
+body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 #clockcard{display:flex;flex-direction:column}
-#quran{position:relative;flex:1;min-height:180px;margin-top:16px;background:#000;display:none;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+#quran{position:relative;width:min(100%,calc((100vh - 330px)*1.7778));aspect-ratio:16/9;margin:12px auto 0;background:#000;display:none;border-radius:14px;overflow:hidden;border:1px solid var(--line);flex:none}
 #quran.on{display:block}
-#quran.expanded{position:fixed;inset:0;margin:0;border-radius:0;border:0;z-index:20}
+#quran.expanded{position:fixed;inset:0;width:auto;aspect-ratio:auto;margin:0;border-radius:0;border:0;z-index:20}
 #tapcatch{position:absolute;inset:0;z-index:26;cursor:pointer}
 #quran:not(.expanded) #qoverlay{display:none}
 #expandhint{position:absolute;bottom:10px;inset-inline-start:12px;z-index:27;background:rgba(0,0,0,.6);color:#fff;padding:6px 12px;border-radius:999px;font-size:14px;pointer-events:none}
-#player{width:100%;height:100%}
+#player{position:absolute;inset:0;width:100%;height:100%}
 #mp3view{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(1000px 600px at 50% 20%,#1d2b52,#000);text-align:center;padding:30px}
 #mp3view.on{display:flex}
 #surahName{font-size:clamp(44px,8vw,96px);font-weight:800;color:var(--gold)}
@@ -65,14 +65,13 @@ body.expanded #controls button{font-size:15px;padding:10px 14px;opacity:.92;box-
   <section class="card" id="clockcard">
     <div id="clock">--:--</div>
     <div id="date"></div><div id="hijri"></div>
-    <div id="countdown">…</div>
-    <div id="temprow"><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div>
+    <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
     <div id="controls">
       <button id="playBtn" onclick="playQuran()">▶ شغّل القرآن</button>
       <button id="pauseBtn" class="pause" onclick="pauseQuran()">⏸ إيقاف مؤقت</button>
       <button id="stopBtn" class="stop" onclick="stopQuran()">⏹ وقّف القرآن</button>
       <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
-    </div></div>
+    </div>
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="tapcatch" onclick="toggleExpand()"></div><div id="expandhint">⛶ دوس للتكبير</div></div>
   </section>
   <section style="display:grid;gap:14px;grid-template-rows:auto 1fr;min-height:0">
