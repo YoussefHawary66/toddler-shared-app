@@ -72,7 +72,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
       <button id="stopBtn" class="stop" onclick="stopQuran()">⏹ وقّف القرآن</button>
       <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
     </div>
-    <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="tapcatch" onclick="toggleExpand()"></div><div id="expandhint">⛶ دوس للتكبير</div></div>
+    <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="tapcatch" onclick="pauseQuran()"></div><div id="expandhint">⏯ دوس للإيقاف / التشغيل</div></div>
   </section>
   <section style="display:grid;gap:14px;grid-template-rows:auto 1fr;min-height:0">
     <div class="card" style="padding:12px 16px"><div id="prayers"></div></div>
@@ -252,16 +252,10 @@ function nextVideo(){ // shuffle-next (Youssef: اللي بعده shuffle برض
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
 }
-function toggleExpand(){
- const q=$("quran"); if(!q.classList.contains("on"))return;
- q.classList.toggle("expanded"); document.body.classList.toggle("expanded",q.classList.contains("expanded"));
- $("expandhint").textContent=q.classList.contains("expanded")?"⛶ دوس للتصغير":"⛶ دوس للتكبير";
- force144(); setTimeout(force144,800);
-}
 function stopQuran(){
  if(player)player.pauseVideo();
  $("audio").pause();
- playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); $("expandhint").textContent="⛶ دوس للتكبير"; setStatus("الداشبورد");
+ playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
 }
 function setVolume(v,quiet){ v=Math.max(0,Math.min(100,Math.round(v))); curVol=v; localStorage.setItem("tabletVol",String(v));
  if(player)try{player.setVolume(v);}catch(e){} $("audio").volume=v/100;
@@ -375,8 +369,6 @@ function execVoice(t,raw){
  if(/اكتم|اسكت خالص/.test(t))return done("كتم 🔇",()=>setVolume(0));
  if(/كمل|استأنف|رجع/.test(t))return done("بكمّل ▶",()=>{if(!playing)pauseQuran();});
  if(/وقف|اوقف|اقفل|طفي|stop/.test(t))return done("وقفت ⏹",stopQuran);
- if(/كبر/.test(t))return done("بكبّر ⛶",()=>{if(!$("quran").classList.contains("expanded"))toggleExpand();});
- if(/صغر/.test(t))return done("بصغّر ⛶",()=>{if($("quran").classList.contains("expanded"))toggleExpand();});
  if(/الساعه كام|الوقت/.test(t))return done($("clock").textContent,()=>announce("الساعة "+$("clock").textContent));
  if(/الصلاه|صلاه/.test(t))return done($("countdown").textContent,()=>announce($("countdown").textContent));
  toast("🎤 سمعتك: "+raw+" — جرّب: شغّل القرآن / وقّف / اللي بعده / علّي الصوت");
