@@ -6,22 +6,22 @@
 <title>شاشة يوسف الذكية</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0b1020;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
-body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:radial-gradient(1200px 700px at 80% -10%,#1d2b52,var(--bg));color:var(--txt);min-height:100vh;overflow:hidden}
-#dash{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;padding:22px;height:100vh}
-.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;backdrop-filter:blur(8px)}
+:root{--bg:#000;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);min-height:100vh;overflow:hidden}
+#dash{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding:16px 16px 84px;height:100vh;min-height:0}
+.card{background:#0a0a0a;border:1px solid var(--line);border-radius:22px;padding:16px;min-height:0;overflow:auto}
 #clock{font-size:clamp(64px,11vw,130px);font-weight:800;line-height:1;letter-spacing:-2px}
 #date{font-size:clamp(18px,2.4vw,28px);color:var(--gold);margin-top:8px}
 #hijri{color:var(--mut);font-size:clamp(15px,2vw,22px);margin-top:4px}
 h2{font-size:20px;color:var(--gold);margin-bottom:12px}
-.row{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
+.row{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
 .row.next{color:var(--teal);font-weight:800}
 #countdown{font-size:clamp(20px,3vw,34px);font-weight:800;margin-top:12px}
 #weather{font-size:clamp(28px,4vw,48px);font-weight:800}
-.mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2.1vw,23px)}
+.mut{color:var(--mut)} .task{padding:8px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2.1vw,23px)}
 .task.done{opacity:.45;text-decoration:line-through}
-#status{position:fixed;bottom:14px;inset-inline-start:22px;color:var(--mut);font-size:14px}
-#controls{position:fixed;bottom:14px;inset-inline-end:22px;display:flex;gap:10px;z-index:30}
+#status{position:fixed;bottom:14px;left:22px;color:var(--mut);font-size:14px}
+#controls{position:fixed;bottom:14px;right:22px;left:auto;direction:rtl;display:flex;gap:10px;z-index:30}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
 button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
 button.stop{background:linear-gradient(135deg,#b91c1c,#ef4444);color:#fff;font-size:22px;padding:18px 28px}
@@ -50,7 +50,7 @@ body.playing #playBtn{display:none}
     <div id="countdown">…</div>
     <div style="margin-top:22px"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div>
   </section>
-  <section style="display:grid;gap:18px;align-content:start">
+  <section style="display:grid;gap:14px;grid-template-rows:auto 1fr;min-height:0">
     <div class="card"><h2>🕌 مواقيت الصلاة</h2><div id="prayers"></div></div>
     <div class="card"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
@@ -85,9 +85,9 @@ let prayers={}, player=null, ytReady=false, playing=false;
 /* ===== Clock / dates ===== */
 function tick(){
  const now=new Date();
- $("clock").textContent=now.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"});
- $("date").textContent=now.toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"});
- try{$("hijri").textContent=new Intl.DateTimeFormat("ar-SA-u-ca-islamic",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}).format(now);}catch(e){}
+ $("clock").textContent=now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"});
+ $("date").textContent=now.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"});
+ try{$("hijri").textContent=new Intl.DateTimeFormat("en-u-ca-islamic",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}).format(now);}catch(e){}
  $("qoverlay").textContent="🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||"");
  updateCountdown(now);
 }
@@ -155,8 +155,9 @@ function onYouTubeIframeAPIReady(){
           onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING){playing=true;try{player.setPlaybackQuality("tiny");}catch(_){}} }}});
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
-let recitersCache=null, mode="mp3";
-async function playQuran(){
+let recitersCache=null, mode="youtube";
+async function playQuran(){ return playYoutube(); }
+async function playMp3Unused(){
  mode="mp3";
  $("quran").classList.add("on"); $("mp3view").classList.add("on"); $("player").style.display="none";
  try{
@@ -177,7 +178,7 @@ async function playQuran(){
   playing=true; setPlayingUI(true,false); setStatus("القرآن شغال 🎧 من غير إعلانات");
  }catch(e){ toast("تعذر تشغيل التلاوة، جرّب اللي بعده"); }
 }
-$("audio").addEventListener("ended",()=>{ if(mode==="mp3")playQuran(); });
+
 function playYoutube(){
  mode="youtube";
  $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block";
@@ -185,7 +186,7 @@ function playYoutube(){
  if(!ytReady){toast("ثانية واحدة، اليوتيوب بيجهز…");return;}
  try{
   player.setShuffle(true);              // shuffle always (Youssef rule)
-  player.playVideoAt(Math.floor(Math.random()*90)); // never start at first video
+  player.playVideoAt(1+Math.floor(Math.random()*89)); // shuffle, never first video
   player.setVolume(80);
   setTimeout(()=>{try{player.setPlaybackQuality("tiny");}catch(e){}},1500); // suggest 144p (YT may override)
  }catch(e){player.playVideo();}
@@ -207,7 +208,7 @@ function pauseQuran(){
    }catch(e){}
  }
 }
-function nextVideo(){ if(mode==="mp3")playQuran(); else if(player)player.nextVideo(); }
+function nextVideo(){ if(player){try{player.nextVideo();}catch(e){}} }
 function stopQuran(){
  if(player)player.pauseVideo();
  $("audio").pause();
