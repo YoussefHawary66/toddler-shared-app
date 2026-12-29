@@ -37,6 +37,11 @@ button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;bord
 button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
 button.stop{background:linear-gradient(135deg,#b91c1c,#ef4444);color:#fff}
 button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
+#volrow{direction:ltr;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;z-index:30}
+#volrow button{font-size:16px;padding:6px 14px}
+#volSlider{flex:1;max-width:340px;height:28px;accent-color:var(--gold);cursor:pointer}
+#volLabel{font-size:17px;font-weight:800;min-width:52px;text-align:center}
+#volActual{font-size:12px;color:var(--mut);min-width:86px;text-align:left}
 #pauseBtn,#stopBtn{display:none}
 body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
 body.playing #playBtn{display:none}
@@ -69,6 +74,12 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
       <button id="pauseBtn" class="pause" onclick="pauseQuran()">⏸ إيقاف مؤقت</button>
       <button id="stopBtn" class="stop" onclick="stopQuran()">⏹ وقّف القرآن</button>
       <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
+    </div>
+    <div id="volrow">
+      <button class="ghost" onclick="volumeDown()" aria-label="وطّي الصوت">🔉 −</button>
+      <input id="volSlider" type="range" min="0" max="100" step="1" value="80" aria-label="الصوت">
+      <button class="ghost" onclick="volumeUp()" aria-label="علّي الصوت">🔊 +</button>
+      <span id="volLabel">80%</span><span id="volActual"></span>
     </div>
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div></div>
   </section>
@@ -283,9 +294,26 @@ function stopQuran(){ saveLast();
  $("audio").pause();
  playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
 }
+function fullyVol(){ // Android media-stream volume via Fully JS interface, if enabled
+ try{ if(window.fully&&fully.getAudioVolume)return Math.round(fully.getAudioVolume(3)); }catch(e){}
+ return null;
+}
+function syncVolUI(){
+ const s=$("volSlider"); if(s&&Number(s.value)!==curVol)s.value=curVol;
+ const l=$("volLabel"); if(l)l.textContent=curVol+"%";
+ const a=$("volActual"); if(!a)return;
+ let yt=null; try{if(player&&ytReady&&player.getVolume)yt=Math.round(player.getVolume());}catch(e){}
+ const dev=fullyVol();
+ a.textContent="YT:"+(yt===null?"—":yt+"%")+" جهاز:"+(dev===null?"—":dev+"%");
+}
 function applyVolume(){
- // YouTube can reset volume/mute when a new video starts, so this is re-applied
- // on ready, on PLAYING, after play/next, and by the enforcer below.
+ // 1) Device volume via Fully Kiosk JS interface (stream 3 = Music) — this is
+ //    the reliable path: on mobile/WebView YouTube's setVolume is often ignored
+ //    and audible volume follows the device. Needs Fully: Advanced Web
+ //    Settings > Enable JavaScript Interface (PLUS, free to try w/ watermark).
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(curVol,3); }catch(e){}
+ // 2) YouTube player volume too (works on desktop, harmless if ignored).
+ //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
   try{
    if(curVol>0&&player.unMute)player.unMute();
@@ -294,17 +322,20 @@ function applyVolume(){
   }catch(e){}
  }
  try{$("audio").volume=curVol/100; $("audio").muted=(curVol===0);}catch(e){}
+ syncVolUI();
 }
 function setVolume(v,quiet){
  v=Math.max(0,Math.min(100,Math.round(Number(v)))); if(isNaN(v))return;
  curVol=v; localStorage.setItem("tabletVol",String(v));
  applyVolume(); setTimeout(applyVolume,300); setTimeout(applyVolume,1000);
  if(!quiet){
-  // Toast the player's actual volume shortly after applying, not just the request.
+  // Toast the actual volume shortly after applying: device (Fully) first,
+  // else the YT player's reported volume, else the requested value.
   setTimeout(()=>{
-   let actual=v;
-   try{if(player&&ytReady&&player.getVolume)actual=Math.round(player.getVolume());}catch(e){}
-   toast("🔊 الصوت "+actual+"%"); setStatus("الصوت "+actual+"%");
+   let actual=fullyVol();
+   if(actual===null){try{if(player&&ytReady&&player.getVolume)actual=Math.round(player.getVolume());}catch(e){}}
+   if(actual===null)actual=v;
+   toast("🔊 الصوت "+actual+"%"); setStatus("الصوت "+actual+"%"); syncVolUI();
   },450);
  } else setStatus("الصوت "+v+"%");
 }
@@ -318,6 +349,14 @@ setInterval(()=>{
  }catch(e){}
 },2000);
 function volumeUp(){setVolume(curVol+10);} function volumeDown(){setVolume(curVol-10);}
+/* On-screen slider: direct test/control. Dragging sets volume immediately. */
+(function(){
+ const s=$("volSlider"); if(!s)return;
+ s.value=curVol; syncVolUI();
+ s.addEventListener("input",()=>setVolume(Number(s.value),true));
+ s.addEventListener("change",()=>setVolume(Number(s.value)));
+})();
+setInterval(syncVolUI,1500);
 
 /* ===== Announcements (TTS) + toast ===== */
 function announce(text){
