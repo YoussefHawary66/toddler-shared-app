@@ -33,8 +33,8 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #weather{font-size:clamp(24px,3vw,36px);font-weight:800;line-height:1}
 .mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(18px,2.3vw,26px);line-height:1.5}
 .task.done{opacity:.45;text-decoration:line-through}
-#status{position:fixed;bottom:66px;left:22px;color:var(--mut);font-size:14px;z-index:30}
-#voiceWrap{position:fixed;top:14px;right:14px;z-index:41;display:flex;align-items:center;gap:8px;direction:rtl}
+#status{display:none}
+#voiceWrap{position:absolute;top:14px;left:14px;z-index:41;display:flex;align-items:center;gap:8px;direction:rtl}
 #voiceBtn{width:46px;height:46px;flex:none;padding:0;display:grid;place-items:center;background:transparent;border:1px solid rgba(232,182,76,.45);border-radius:50%;color:var(--gold);font-size:20px;line-height:1;box-shadow:none}
 #voiceBtn:active{background:rgba(232,182,76,.14)}
 #voiceBtn.on{border-color:var(--teal);color:var(--teal);animation:micPulse 1.6s ease-in-out infinite}
@@ -67,7 +67,7 @@ body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
 body.playing #playBtn{display:none}
 body.expanded #controls{position:fixed;right:50%;transform:translateX(50%);bottom:14px;top:auto;margin:0;gap:8px}
 body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-shadow:0 2px 10px rgba(0,0,0,.5)}
-#clockcard{display:flex;flex-direction:column}
+#clockcard{display:flex;flex-direction:column;position:relative}
 #quran{position:relative;width:min(100%,calc((100vh - 330px)*1.7778));aspect-ratio:16/9;margin:12px auto 0;background:#000;display:none;border-radius:14px;overflow:hidden;border:1px solid var(--line);flex:none}
 #quran.on{display:block}
 #quran.expanded{position:fixed;inset:0;width:auto;aspect-ratio:auto;margin:0;border-radius:0;border:0;z-index:20}
@@ -86,7 +86,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard">
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
     <div id="clock">--:--</div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -112,7 +112,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <div id="toast"></div>
 <div id="status">جاهز</div>
-<div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
+
 <button id="installBtn" class="ghost" onclick="installApp()">📲 ثبّت التطبيق</button>
 
 <script>
