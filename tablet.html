@@ -14,17 +14,24 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#000;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
-body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);min-height:100vh;overflow:hidden}
-#dash{display:grid;grid-template-columns:1.3fr .85fr;grid-template-rows:minmax(0,1fr);gap:12px;padding:12px;height:100vh;height:100dvh;min-height:0}
+html,body{height:100%}
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);height:100vh;height:100svh;overflow:hidden}
+/* Height = measured visible viewport (--app-height, set in head script).
+   Brave/Chrome PWA fullscreen can report 100dvh taller than the visible
+   area (under the gesture/nav bar), which clipped the tasks box bottom
+   off-screen on the tablet. svh + visualViewport keep the box bottom
+   exactly at the page bottom. */
+#dash{display:grid;grid-template-columns:1.3fr .85fr;grid-template-rows:minmax(0,1fr);gap:12px;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));height:100vh;height:100svh;height:var(--app-height,100svh);min-height:0}
+#dash>*{min-height:0}
 #leftcol{display:grid;gap:12px;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0}
 #leftcol>.card{min-height:0;overflow:auto}
-#taskcard{display:flex;flex-direction:column}
-#tasks{flex:1;display:flex;flex-direction:column;min-height:0}
+#taskcard{display:flex;flex-direction:column;overflow:hidden}
+#tasks{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}
 #tasks .pending{margin-top:auto}
 .card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
 #clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
 #date{direction:ltr;text-align:right;font-size:clamp(15px,1.7vw,20px);color:var(--gold);margin-top:5px}
-#hijri{direction:ltr;text-align:right;color:var(--mut);font-size:clamp(13px,1.4vw,17px);margin-top:2px}
+#hijri{direction:rtl;text-align:right;color:var(--mut);font-size:clamp(13px,1.4vw,17px);margin-top:2px}
 h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .prayer-hero{display:flex;justify-content:space-between;align-items:baseline;color:var(--teal);font-weight:800;padding:2px 4px 8px;border-bottom:1px solid var(--line)}
 .prayer-hero .pname{font-size:clamp(26px,3.4vw,40px)}
@@ -87,6 +94,13 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 #toast{position:fixed;top:22px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);border:1px solid var(--gold);padding:14px 24px;border-radius:16px;font-size:22px;display:none;z-index:40;max-width:90vw;text-align:center}
 @media(max-width:760px){#dash{grid-template-columns:1fr;overflow:auto;height:auto}}
 </style>
+<script>
+/* Pin layout height to the actually-visible viewport (see #dash note). */
+(function(){function fit(){var h=(window.visualViewport&&visualViewport.height)||window.innerHeight;
+ if(h)document.documentElement.style.setProperty("--app-height",h+"px");}
+ fit();addEventListener("resize",fit);addEventListener("orientationchange",function(){setTimeout(fit,60);setTimeout(fit,300)});
+ if(window.visualViewport)visualViewport.addEventListener("resize",fit);})();
+</script>
 </head>
 <body>
 <main id="dash">
@@ -146,11 +160,29 @@ let prayers={}, player=null, ytReady=false, playing=false;
 let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80; curVol=Math.max(0,Math.min(100,curVol));
 
 /* ===== Clock / dates ===== */
+let hijriCache={key:"",text:""};
+function hijriLine(now){
+ const key=now.toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});
+ if(hijriCache.key===key)return hijriCache.text;
+ let text="";
+ try{
+  const ar=new Intl.DateTimeFormat("ar-u-ca-islamic",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}).format(now);
+  const num=new Intl.DateTimeFormat("en-u-ca-islamic",{day:"numeric",month:"numeric",timeZone:"Africa/Cairo"});
+  const parts=d=>Object.fromEntries(num.formatToParts(d).map(p=>[p.type,+p.value]));
+  if(parts(now).month===9)text=ar+" — رمضان مبارك 🌙";
+  else{
+   let days=0;const d=new Date(now);
+   while(days<400){d.setTime(d.getTime()+864e5);days++;const p=parts(d);if(p.month===9&&p.day===1)break;}
+   text=ar+" — متبقي على رمضان "+days+" يوم";
+  }
+ }catch(e){}
+ hijriCache={key,text};return text;
+}
 function tick(){
  const now=new Date();
  $("clock").textContent=now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"});
  $("date").textContent=now.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"});
- try{$("hijri").textContent=new Intl.DateTimeFormat("en-u-ca-islamic",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}).format(now);}catch(e){}
+ $("hijri").textContent=hijriLine(now);
  $("qoverlay").textContent="🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||"");
  updateCountdown(now);
 }
