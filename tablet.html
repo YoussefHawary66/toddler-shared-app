@@ -61,7 +61,6 @@ button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
 #volSlider::-moz-range-progress{height:3px;border-radius:999px;background:var(--gold)}
 #volSlider::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--gold);border:2px solid #000;box-shadow:0 0 0 1px rgba(232,182,76,.55)}
 #volLabel{flex:none;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--gold);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
-#volActual{flex:none;font-size:10px;color:var(--mut);opacity:.65;text-align:left;font-variant-numeric:tabular-nums}
 #pauseBtn,#stopBtn{display:none}
 body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
 body.playing #playBtn{display:none}
@@ -100,7 +99,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
       <button onclick="volumeDown()" aria-label="وطّي الصوت">−</button>
       <input id="volSlider" type="range" min="0" max="100" step="1" value="80" aria-label="الصوت">
       <button onclick="volumeUp()" aria-label="علّي الصوت">+</button>
-      <span id="volLabel">80%</span><span id="volActual"></span>
+      <span id="volLabel">80%</span>
     </div>
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="qBadge">144p</div></div>
   </section>
@@ -366,10 +365,6 @@ function fullyVol(){ // Android media-stream volume via Fully JS interface, if e
 function syncVolUI(){
  const s=$("volSlider"); if(s){if(Number(s.value)!==curVol)s.value=curVol; s.style.setProperty("--fill",curVol+"%");}
  const l=$("volLabel"); if(l)l.textContent=curVol+"%";
- const a=$("volActual"); if(!a)return;
- let yt=null; try{if(player&&ytReady&&player.getVolume)yt=Math.round(player.getVolume());}catch(e){}
- const dev=fullyVol();
- a.textContent="YT:"+(yt===null?"—":yt+"%")+" جهاز:"+(dev===null?"—":dev+"%");
 }
 function applyVolume(){
  // 1) Device volume via Fully Kiosk JS interface (stream 3 = Music) — this is
