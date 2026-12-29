@@ -13,12 +13,18 @@ body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:va
 #clock{direction:ltr;text-align:right;font-size:clamp(64px,11vw,130px);font-weight:800;line-height:1;letter-spacing:-2px}
 #date{direction:ltr;text-align:right;font-size:clamp(18px,2.4vw,28px);color:var(--gold);margin-top:8px}
 #hijri{direction:ltr;text-align:right;color:var(--mut);font-size:clamp(15px,2vw,22px);margin-top:4px}
-h2{font-size:20px;color:var(--gold);margin-bottom:12px}
+h2{font-size:18px;color:var(--gold);margin-bottom:8px}
+.prayer-hero{display:flex;justify-content:space-between;align-items:baseline;color:var(--teal);font-weight:800;padding:2px 4px 8px;border-bottom:1px solid var(--line)}
+.prayer-hero .pname{font-size:clamp(26px,3.4vw,40px)}
+.prayer-hero .ptime{font-size:clamp(34px,4.6vw,56px);direction:ltr}
+.prayer-rest{display:flex;flex-wrap:wrap;gap:6px;padding-top:8px}
+.pchip{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:clamp(13px,1.5vw,17px);color:var(--mut)}
+.pchip b{color:var(--txt);direction:ltr;display:inline-block}
 .row{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
 .row.next{color:var(--teal);font-weight:800}
 #countdown{font-size:clamp(20px,3vw,34px);font-weight:800;margin-top:12px}
 #weather{font-size:clamp(28px,4vw,48px);font-weight:800}
-.mut{color:var(--mut)} .task{padding:8px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2.1vw,23px)}
+.mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(18px,2.3vw,26px);line-height:1.5}
 .task.done{opacity:.45;text-decoration:line-through}
 #status{position:fixed;bottom:14px;left:22px;color:var(--mut);font-size:14px}
 #controls{position:fixed;bottom:14px;right:22px;left:auto;direction:rtl;display:flex;gap:10px;z-index:30}
@@ -29,6 +35,8 @@ button.pause{background:rgba(255,255,255,.18);color:var(--txt);font-size:22px;pa
 #pauseBtn,#stopBtn{display:none}
 body.playing #pauseBtn,body.playing #stopBtn{display:block}
 body.playing #playBtn{display:none}
+body.playing #controls{flex-direction:column;right:12px;left:auto;bottom:auto;top:50%;transform:translateY(-50%);gap:8px}
+body.playing #controls button{font-size:15px;padding:10px 14px;opacity:.92;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 #quran{position:fixed;inset:0;background:#000;display:none;z-index:20}
 #quran.on{display:block}
 #player{width:100%;height:100%}
@@ -51,7 +59,7 @@ body.playing #playBtn{display:none}
     <div style="margin-top:22px"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div>
   </section>
   <section style="display:grid;gap:14px;grid-template-rows:auto 1fr;min-height:0">
-    <div class="card"><h2>🕌 مواقيت الصلاة</h2><div id="prayers"></div></div>
+    <div class="card" style="padding:12px 16px"><div id="prayers"></div></div>
     <div class="card"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
 </main>
@@ -109,12 +117,21 @@ function nextPrayer(now){
   const t=new Date(now); t.setHours(h,m,0,0);
   if(t>now)return{key:k,at:t};
  }
+ if(prayers.Fajr){ // after Isha: next is tomorrow's Fajr
+  const[h,m]=prayers.Fajr.split(":").map(Number);
+  const t=new Date(now); t.setDate(t.getDate()+1); t.setHours(h,m,0,0);
+  return{key:"Fajr",at:t};
+ }
  return null;
 }
 function renderPrayers(){
  const nxt=nextPrayer(new Date());
- $("prayers").innerHTML=Object.keys(NAMES).filter(k=>prayers[k]).map(k=>
-  `<div class="row ${nxt&&nxt.key===k?'next':''}"><span>${NAMES[k]}</span><span>${prayers[k]}</span></div>`).join("");
+ const keys=Object.keys(NAMES).filter(k=>prayers[k]);
+ if(!keys.length){$("prayers").innerHTML="";return;}
+ const hero=nxt?`<div class="prayer-hero"><span class="pname">🕌 ${NAMES[nxt.key]}</span><span class="ptime">${prayers[nxt.key]}</span></div>`:"";
+ const rest=keys.filter(k=>!nxt||k!==nxt.key)
+  .map(k=>`<span class="pchip">${NAMES[k]} <b>${prayers[k]}</b></span>`).join("");
+ $("prayers").innerHTML=hero+`<div class="prayer-rest">${rest}</div>`;
 }
 let athanDone="";
 function updateCountdown(now){
@@ -151,8 +168,9 @@ const tag=document.createElement("script"); tag.src="https://www.youtube.com/ifr
 function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1},
-  events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} setStatus("جاهز — دوس شغّل القرآن");},
-          onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING){playing=true;try{player.setPlaybackQuality("tiny");}catch(_){}} }}});
+  events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} force144(); setStatus("جاهز — دوس شغّل القرآن");},
+          onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;force144();} },
+          onPlaybackQualityChange:e=>{ if(e.data!=="tiny")force144(); }}});
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
 let recitersCache=null, mode="youtube";
@@ -179,6 +197,12 @@ async function playMp3Unused(){
  }catch(e){ toast("تعذر تشغيل التلاوة، جرّب اللي بعده"); }
 }
 
+function force144(){ // always 144p (Youssef rule) — YT may still override on some videos
+ if(!player)return;
+ try{player.setPlaybackQuality("tiny");}catch(e){}
+ try{if(player.setPlaybackQualityRange)player.setPlaybackQualityRange("tiny","tiny");}catch(e){}
+}
+setInterval(()=>{if(playing)force144();},5000);
 function playYoutube(){
  mode="youtube";
  $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block";
@@ -188,7 +212,7 @@ function playYoutube(){
   player.setShuffle(true);              // shuffle always (Youssef rule)
   player.playVideoAt(1+Math.floor(Math.random()*89)); // shuffle, never first video
   player.setVolume(80);
-  setTimeout(()=>{try{player.setPlaybackQuality("tiny");}catch(e){}},1500); // suggest 144p (YT may override)
+  force144(); setTimeout(force144,1500); setTimeout(force144,4000);
  }catch(e){player.playVideo();}
  setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
 }
@@ -208,7 +232,15 @@ function pauseQuran(){
    }catch(e){}
  }
 }
-function nextVideo(){ if(player){try{player.nextVideo();}catch(e){}} }
+function nextVideo(){ // shuffle-next (Youssef: اللي بعده shuffle برضو)
+ if(!player)return;
+ try{
+  player.setShuffle(true);
+  let len=90; try{const pl=player.getPlaylist(); if(pl&&pl.length)len=pl.length;}catch(e){}
+  player.playVideoAt(1+Math.floor(Math.random()*(len-1))); // random, never first
+  force144(); setTimeout(force144,1500);
+ }catch(e){try{player.nextVideo();}catch(_){}}
+}
 function stopQuran(){
  if(player)player.pauseVideo();
  $("audio").pause();
