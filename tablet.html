@@ -16,8 +16,11 @@
 :root{--bg:#000;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
 body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);min-height:100vh;overflow:hidden}
 #dash{display:grid;grid-template-columns:1.3fr .85fr;grid-template-rows:minmax(0,1fr);gap:12px;padding:12px;height:100vh;height:100dvh;min-height:0}
-#leftcol{display:grid;gap:12px;grid-template-rows:minmax(0,1fr) minmax(0,1fr);height:100%;min-height:0}
-#leftcol>.card{height:100%;min-height:0;overflow:auto}
+#leftcol{display:grid;gap:12px;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0}
+#leftcol>.card{min-height:0;overflow:auto}
+#taskcard{display:flex;flex-direction:column}
+#tasks{flex:1;display:flex;flex-direction:column;min-height:0}
+#tasks .pending{margin-top:auto}
 .card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
 #clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
 #date{direction:ltr;text-align:right;font-size:clamp(15px,1.7vw,20px);color:var(--gold);margin-top:5px}
@@ -107,7 +110,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   </section>
   <section id="leftcol">
     <div class="card" style="padding:12px 16px"><div id="prayers"></div></div>
-    <div class="card"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
+    <div class="card" id="taskcard"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
 </main>
 
@@ -122,7 +125,7 @@ const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
  prayerMethod:5, // Egyptian General Authority of Survey
- tasks:["إغلاق باقي الفتحات وإغلاق مروحتين — Savencia","تشيك ليست استعادة الـ FCU — كيمبنسكي","أعرف مقاس الـ duct — City Center"],
+ tasks:["⏳ إغلاق باقي الفتحات وإغلاق مروحتين — Savencia","⏳ تشيك ليست استعادة الـ FCU — كيمبنسكي","⏳ أعرف مقاس الـ duct — City Center"],
  // Remote command channel: create table tablet_commands(id bigint generated always as identity primary key,
  // cmd jsonb, token text, done boolean default false, created_at timestamptz default now())
  // then set supabaseUrl + publishableKey and open page with #k=YOUR_LONG_SECRET
@@ -210,9 +213,14 @@ async function loadWeather(){
 
 /* ===== Tasks ===== */
 function renderTasks(list){
- $("tasks").innerHTML=(list||CFG.tasks).map(t=>{
-   const done=typeof t==="object"&&t.done, txt=typeof t==="object"?t.text:t;
-   return `<div class="task ${done?'done':''}">${done?'✅':'⏳'} ${txt}</div>`;}).join("")||'<div class="mut">مفيش مهام 🎉</div>';
+ const items=(list||CFG.tasks).map(t=>{
+   const done=typeof t==="object"&&t.done, raw=typeof t==="object"?t.text:t;
+   const pending=!done&&(typeof t==="object"?!!t.pending:/^⏳/.test(raw));
+   const txt=String(raw).replace(/^[✅⏳]\s*/,"");
+   return {done,pending,txt};});
+ const row=t=>`<div class="task ${t.done?'done':''}">${t.done?'✅':t.pending?'⏳':'▶'} ${t.txt}</div>`;
+ const active=items.filter(t=>!t.done&&!t.pending), pending=items.filter(t=>t.pending), done=items.filter(t=>t.done);
+ $("tasks").innerHTML=(active.map(row).join("")+done.map(row).join("")+(pending.length?`<div class="pending">${pending.map(row).join("")}</div>`:""))||'<div class="mut">مفيش مهام 🎉</div>';
 }
 
 /* ===== YouTube embedded player (official IFrame API) ===== */
