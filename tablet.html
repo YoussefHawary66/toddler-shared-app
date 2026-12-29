@@ -29,6 +29,15 @@ body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:va
 #tasks{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}
 #tasks .pending{margin-top:auto}
 .card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
+#clockrow{direction:ltr;display:flex;align-items:center;justify-content:flex-end;gap:16px}
+#battery{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+#battery .bicon{position:relative;width:34px;height:17px;border:1.5px solid rgba(255,255,255,.55);border-radius:5px;padding:2px}
+#battery .bicon::after{content:"";position:absolute;right:-6px;top:4px;width:3px;height:7px;border-radius:0 2px 2px 0;background:rgba(255,255,255,.55)}
+#battery .bfill{height:100%;width:0%;border-radius:2px;background:var(--gold);transition:width .4s}
+#battery.charging .bfill{background:var(--teal)}
+#battery.low .bfill{background:#ef4444}
+#battery .bbolt{display:none;color:var(--teal);font-size:16px;line-height:1}
+#battery.charging .bbolt{display:inline}
 #clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
 #date{direction:ltr;text-align:right;font-size:clamp(15px,1.7vw,20px);color:var(--gold);margin-top:5px}
 #hijri{direction:rtl;text-align:right;color:var(--mut);font-size:clamp(13px,1.4vw,17px);margin-top:2px}
@@ -107,7 +116,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 <body>
 <main id="dash">
   <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
-    <div id="clock">--:--</div>
+    <div id="clockrow"><div id="battery" title="البطارية"><span class="bbolt">⚡</span><span class="bicon"><span class="bfill" id="bfill" style="display:block"></span></span><span id="bpct">--%</span></div><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
     <div id="controls">
@@ -638,6 +647,25 @@ function execVoice(t,raw){
 }
 if(localStorage.getItem("tabletVoice")==="1"&&SR){voiceOn=true;voiceUI();
  voiceStatus("دوس 🎤 عشان الصوت يشتغل");} // browsers need a tap before mic
+
+
+/* ===== Battery (left of clock): charging state + % ===== */
+(async function(){
+ const el=$("battery"); if(!el)return;
+ if(!navigator.getBattery){$("bpct").textContent="--%";return;}
+ try{
+  const b=await navigator.getBattery();
+  const upd=()=>{const pct=Math.round(b.level*100);
+   $("bpct").textContent=pct+"%";
+   $("bfill").style.width=pct+"%";
+   el.classList.toggle("charging",!!b.charging);
+   el.classList.toggle("low",!b.charging&&pct<=20);
+   el.title=b.charging?"بيشحن ⚡ "+pct+"%":"البطارية "+pct+"%";};
+  upd();
+  b.addEventListener("levelchange",upd);
+  b.addEventListener("chargingchange",upd);
+ }catch(e){$("bpct").textContent="--%";}
+})();
 
 renderTasks(); loadPrayers(); loadWeather(); tick();
 setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
