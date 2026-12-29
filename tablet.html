@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>شاشة يوسف الذكية</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b1020;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:radial-gradient(1200px 700px at 80% -10%,#1d2b52,var(--bg));color:var(--txt);min-height:100vh;overflow:hidden}
+#dash{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;padding:22px;height:100vh}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;backdrop-filter:blur(8px)}
+#clock{font-size:clamp(64px,11vw,130px);font-weight:800;line-height:1;letter-spacing:-2px}
+#date{font-size:clamp(18px,2.4vw,28px);color:var(--gold);margin-top:8px}
+#hijri{color:var(--mut);font-size:clamp(15px,2vw,22px);margin-top:4px}
+h2{font-size:20px;color:var(--gold);margin-bottom:12px}
+.row{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
+.row.next{color:var(--teal);font-weight:800}
+#countdown{font-size:clamp(20px,3vw,34px);font-weight:800;margin-top:12px}
+#weather{font-size:clamp(28px,4vw,48px);font-weight:800}
+.mut{color:var(--mut)} .task{padding:10px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2.1vw,23px)}
+.task.done{opacity:.45;text-decoration:line-through}
+#status{position:fixed;bottom:14px;inset-inline-start:22px;color:var(--mut);font-size:14px}
+#controls{position:fixed;bottom:14px;inset-inline-end:22px;display:flex;gap:10px;z-index:30}
+button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
+button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
+#quran{position:fixed;inset:0;background:#000;display:none;z-index:20}
+#quran.on{display:block}
+#player{width:100%;height:100%}
+#mp3view{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(1000px 600px at 50% 20%,#1d2b52,#000);text-align:center;padding:30px}
+#mp3view.on{display:flex}
+#surahName{font-size:clamp(44px,8vw,96px);font-weight:800;color:var(--gold)}
+#reciterName{font-size:clamp(22px,3.5vw,38px);color:var(--txt)}
+#mp3note{color:var(--mut);font-size:18px}
+#qoverlay{position:absolute;top:16px;inset-inline-start:18px;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:16px;font-size:20px;z-index:25}
+#toast{position:fixed;top:22px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);border:1px solid var(--gold);padding:14px 24px;border-radius:16px;font-size:22px;display:none;z-index:40;max-width:90vw;text-align:center}
+@media(max-width:760px){#dash{grid-template-columns:1fr;overflow:auto;height:auto}}
+</style>
+</head>
+<body>
+<main id="dash">
+  <section class="card">
+    <div id="clock">--:--</div>
+    <div id="date"></div><div id="hijri"></div>
+    <div id="countdown">…</div>
+    <div style="margin-top:22px"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div>
+  </section>
+  <section style="display:grid;gap:18px;align-content:start">
+    <div class="card"><h2>🕌 مواقيت الصلاة</h2><div id="prayers"></div></div>
+    <div class="card"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
+  </section>
+</main>
+
+<div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div></div>
+<div id="toast"></div>
+<div id="status">جاهز</div>
+<div id="controls">
+  <button onclick="playQuran()">▶ شغّل القرآن</button>
+  <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
+  <button class="ghost" onclick="stopQuran()">⏹ الداشبورد</button>
+</div>
+
+<script>
+/* ===== Config (Muse edits this / pushes updates) ===== */
+const CFG={
+ playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
+ lat:30.03, lon:31.47, city:"القاهرة الجديدة",
+ prayerMethod:5, // Egyptian General Authority of Survey
+ tasks:["إغلاق باقي الفتحات وإغلاق مروحتين — Savencia","تشيك ليست استعادة الـ FCU — كيمبنسكي","أعرف مقاس الـ duct — City Center"],
+ // Remote command channel: create table tablet_commands(id bigint generated always as identity primary key,
+ // cmd jsonb, token text, done boolean default false, created_at timestamptz default now())
+ // then set supabaseUrl + publishableKey and open page with #k=YOUR_LONG_SECRET
+ supabaseUrl:"https://xuggpqrgjwjgmslyjjqg.supabase.co", publishableKey:"sb_publishable_18dGmi9Tbydh1hyFIE0e8A_SWr0uHjg"
+};
+const $=id=>document.getElementById(id);
+const token=(location.hash.match(/k=([^&]+)/)||[])[1]||"";
+let prayers={}, player=null, ytReady=false, playing=false;
+
+/* ===== Clock / dates ===== */
+function tick(){
+ const now=new Date();
+ $("clock").textContent=now.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"});
+ $("date").textContent=now.toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"});
+ try{$("hijri").textContent=new Intl.DateTimeFormat("ar-SA-u-ca-islamic",{day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}).format(now);}catch(e){}
+ $("qoverlay").textContent="🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||"");
+ updateCountdown(now);
+}
+setInterval(tick,1000);
+
+/* ===== Prayer times (Aladhan, no key) ===== */
+const NAMES={Fajr:"الفجر",Sunrise:"الشروق",Dhuhr:"الظهر",Asr:"العصر",Maghrib:"المغرب",Isha:"العشاء"};
+async function loadPrayers(){
+ try{
+  const d=new Date(), s=`${d.getDate()}-${d.getMonth()+1}-${d.getFullYear()}`;
+  const r=await fetch(`https://api.aladhan.com/v1/timings/${s}?latitude=${CFG.lat}&longitude=${CFG.lon}&method=${CFG.prayerMethod}`);
+  const j=await r.json(); prayers=j.data.timings; renderPrayers();
+ }catch(e){$("prayers").innerHTML='<div class="mut">تعذر تحميل المواقيت</div>';}
+}
+function nextPrayer(now){
+ for(const k of Object.keys(NAMES)){
+  if(!prayers[k])continue;
+  const[h,m]=prayers[k].split(":").map(Number);
+  const t=new Date(now); t.setHours(h,m,0,0);
+  if(t>now)return{key:k,at:t};
+ }
+ return null;
+}
+function renderPrayers(){
+ const nxt=nextPrayer(new Date());
+ $("prayers").innerHTML=Object.keys(NAMES).filter(k=>prayers[k]).map(k=>
+  `<div class="row ${nxt&&nxt.key===k?'next':''}"><span>${NAMES[k]}</span><span>${prayers[k]}</span></div>`).join("");
+}
+let athanDone="";
+function updateCountdown(now){
+ const nxt=nextPrayer(now); if(!nxt){$("countdown").textContent="";return;}
+ const diff=nxt.at-now, h=Math.floor(diff/36e5), m=Math.floor(diff%36e5/6e4), s=Math.floor(diff%6e4/1e3);
+ $("countdown").textContent=`${NAMES[nxt.key]} بعد ${h?h+" ساعة و":""}${m} دقيقة`;
+ if(diff<1500 && athanDone!==nxt.key+now.toDateString()){
+   athanDone=nxt.key+now.toDateString();
+   announce(`حان الآن وقت صلاة ${NAMES[nxt.key]}`);
+   toast(`🕌 حان وقت صلاة ${NAMES[nxt.key]}`);
+ }
+ if(s===0)renderPrayers();
+}
+
+/* ===== Weather (Open-Meteo, no key) ===== */
+async function loadWeather(){
+ try{
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${CFG.lat}&longitude=${CFG.lon}&current=temperature_2m,weather_code&timezone=Africa%2FCairo`);
+  const j=await r.json();
+  $("weather").textContent=Math.round(j.current.temperature_2m)+"°";
+  $("wdesc").textContent=CFG.city;
+ }catch(e){}
+}
+
+/* ===== Tasks ===== */
+function renderTasks(list){
+ $("tasks").innerHTML=(list||CFG.tasks).map(t=>{
+   const done=typeof t==="object"&&t.done, txt=typeof t==="object"?t.text:t;
+   return `<div class="task ${done?'done':''}">${done?'✅':'⏳'} ${txt}</div>`;}).join("")||'<div class="mut">مفيش مهام 🎉</div>';
+}
+
+/* ===== YouTube embedded player (official IFrame API) ===== */
+const tag=document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+function onYouTubeIframeAPIReady(){
+ player=new YT.Player("player",{width:"100%",height:"100%",
+  playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1},
+  events:{onReady:()=>{ytReady=true; try{player.setShuffle(true);}catch(e){} setStatus("جاهز — دوس شغّل القرآن");},
+          onStateChange:e=>{ if(e.data===YT.PlayerState.PLAYING){playing=true;try{player.setPlaybackQuality("tiny");}catch(_){}} }}});
+}
+/* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
+let recitersCache=null, mode="mp3";
+async function playQuran(){
+ mode="mp3";
+ $("quran").classList.add("on"); $("mp3view").classList.add("on"); $("player").style.display="none";
+ try{
+  if(!recitersCache){
+   const r=await fetch("https://www.mp3quran.net/api/v3/reciters?language=ar");
+   const j=await r.json();
+   recitersCache=(j.reciters||[]).filter(x=>(x.moshaf||[]).some(m=>m.surah_total>=114&&m.server));
+  }
+  const rec=recitersCache[Math.floor(Math.random()*recitersCache.length)];
+  const moshaf=rec.moshaf.find(m=>m.surah_total>=114&&m.server);
+  const surah=2+Math.floor(Math.random()*113); // 2..114, shuffle, never first
+  const a=$("audio");
+  a.src=moshaf.server+String(surah).padStart(3,"0")+".mp3";
+  a.volume=.8;
+  $("surahName").textContent="سورة رقم "+surah;
+  $("reciterName").textContent=rec.name||"";
+  await a.play();
+  playing=true; setStatus("القرآن شغال 🎧 من غير إعلانات");
+ }catch(e){ toast("تعذر تشغيل التلاوة، جرّب اللي بعده"); }
+}
+$("audio").addEventListener("ended",()=>{ if(mode==="mp3")playQuran(); });
+function playYoutube(){
+ mode="youtube";
+ $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block";
+ $("audio").pause();
+ if(!ytReady){toast("ثانية واحدة، اليوتيوب بيجهز…");return;}
+ try{
+  player.setShuffle(true);              // shuffle always (Youssef rule)
+  player.playVideoAt(Math.floor(Math.random()*90)); // never start at first video
+  player.setVolume(80);
+  setTimeout(()=>{try{player.setPlaybackQuality("tiny");}catch(e){}},1500); // suggest 144p (YT may override)
+ }catch(e){player.playVideo();}
+ setStatus("القرآن شغال 🎧");
+}
+function nextVideo(){ if(mode==="mp3")playQuran(); else if(player)player.nextVideo(); }
+function stopQuran(){
+ if(player)player.pauseVideo();
+ $("audio").pause();
+ playing=false; $("quran").classList.remove("on"); setStatus("الداشبورد");
+}
+function setVolume(v){ v=Math.max(0,Math.min(100,v)); if(player)player.setVolume(v); $("audio").volume=v/100; }
+
+/* ===== Announcements (TTS) + toast ===== */
+function announce(text){
+ toast("📢 "+text);
+ try{
+  const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=.92;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("ar"));
+  if(v)u.voice=v;
+  speechSynthesis.speak(u);
+ }catch(e){}
+}
+function toast(t){const el=$("toast");el.textContent=t;el.style.display="block";setTimeout(()=>el.style.display="none",6000);}
+function setStatus(t){$("status").textContent=t;}
+
+/* ===== Remote commands from Muse (Supabase polling, like cursor helper) =====
+   Commands: {action:"play_quran"|"stop"|"next"|"volume"|"announce"|"tasks"|"toast"|"reload", value:...} */
+async function pollCommands(){
+ if(!CFG.supabaseUrl||!token)return;
+ try{
+  const h={apikey:CFG.publishableKey,Authorization:"Bearer "+CFG.publishableKey};
+  const r=await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands?done=eq.false&order=id.asc&limit=5`,{headers:h});
+  const rows=await r.json();
+  for(const row of rows){
+    if(row.token!==token)continue; // ignore anyone without the secret
+    handleCommand(row.cmd||{});
+    await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands?id=eq.${row.id}`,
+      {method:"PATCH",headers:{...h,"Content-Type":"application/json"},body:JSON.stringify({done:true})});
+  }
+ }catch(e){}
+}
+function handleCommand(c){
+ if(c.action==="play_quran")playQuran();
+ else if(c.action==="play_youtube")playYoutube();
+ else if(c.action==="stop")stopQuran();
+ else if(c.action==="next")nextVideo();
+ else if(c.action==="volume")setVolume(c.value);
+ else if(c.action==="announce")announce(c.value);
+ else if(c.action==="toast")toast(c.value);
+ else if(c.action==="tasks")renderTasks(c.value);
+ else if(c.action==="reload")location.reload();
+}
+setInterval(pollCommands,2000);
+
+/* Demo / local control: ?cmd=play_quran  and keyboard q/n/s */
+const q=new URLSearchParams(location.search).get("cmd");
+if(q)setTimeout(()=>handleCommand({action:q}),2500);
+document.addEventListener("keydown",e=>{
+ if(e.key==="q")playQuran(); if(e.key==="n")nextVideo(); if(e.key==="s")stopQuran();
+});
+
+renderTasks(); loadPrayers(); loadWeather(); tick();
+setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
+</script>
+</body>
+</html>
