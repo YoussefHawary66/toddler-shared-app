@@ -30,15 +30,6 @@ body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:va
 #tasks .pending{margin-top:auto}
 .card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
 #clockrow{direction:ltr;display:flex;align-items:center;justify-content:flex-end;gap:16px}
-#battery{display:flex;align-items:center;gap:8px;color:#fff;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
-#battery svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
-#battery .bbody{fill:rgba(255,255,255,.14);stroke:rgba(255,255,255,.92);stroke-width:1.8}
-#battery .bcap{fill:rgba(255,255,255,.92)}
-#battery .bfill{fill:#fff;transition:width .4s}
-#battery.charging .bfill{fill:#4ade80}
-#battery.low .bfill{fill:#ef4444}
-#battery .bbolt{display:none;fill:#000;stroke:#fff;stroke-width:1.1;stroke-linejoin:round}
-#battery.charging .bbolt{display:block}
 #clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
 #date{direction:ltr;text-align:right;font-size:clamp(15px,1.7vw,20px);color:var(--gold);margin-top:5px}
 #hijri{direction:rtl;text-align:right;color:var(--mut);font-size:clamp(13px,1.4vw,17px);margin-top:2px}
@@ -117,7 +108,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 <body>
 <main id="dash">
   <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
-    <div id="clockrow"><div id="battery" title="البطارية"><svg width="54" height="26" viewBox="0 0 54 26" aria-hidden="true"><defs><clipPath id="bclip"><rect x="3.4" y="5.4" width="41.2" height="15.2" rx="3"/></clipPath></defs><rect class="bbody" x="2.5" y="4.5" width="43" height="17" rx="4"/><rect class="bfill" id="bfill" x="3.4" y="5.4" width="0" height="15.2" rx="3" clip-path="url(#bclip)"/><rect class="bcap" x="47.5" y="9" width="3.6" height="8" rx="1.8"/><polygon class="bbolt" points="26.5,6.5 19.5,14.5 23.8,14.5 21.5,20.5 29.5,11.8 25,11.8"/></svg><span id="bpct">--%</span></div><div id="clock">--:--</div></div>
+    <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
     <div id="controls">
@@ -650,23 +641,6 @@ if(localStorage.getItem("tabletVoice")==="1"&&SR){voiceOn=true;voiceUI();
  voiceStatus("دوس 🎤 عشان الصوت يشتغل");} // browsers need a tap before mic
 
 
-/* ===== Battery (left of clock): charging state + % ===== */
-(async function(){
- const el=$("battery"); if(!el)return;
- if(!navigator.getBattery){$("bpct").textContent="--%";return;}
- try{
-  const b=await navigator.getBattery();
-  const upd=()=>{const pct=Math.round(b.level*100);
-   $("bpct").textContent=pct+"%";
-   $("bfill").setAttribute("width",(41.2*pct/100).toFixed(1));
-   el.classList.toggle("charging",!!b.charging);
-   el.classList.toggle("low",!b.charging&&pct<=20);
-   el.title=b.charging?"بيشحن ⚡ "+pct+"%":"البطارية "+pct+"%";};
-  upd();
-  b.addEventListener("levelchange",upd);
-  b.addEventListener("chargingchange",upd);
- }catch(e){$("bpct").textContent="--%";}
-})();
 
 renderTasks(); loadPrayers(); loadWeather(); tick();
 setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
