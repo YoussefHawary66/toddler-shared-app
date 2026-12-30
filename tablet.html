@@ -721,7 +721,7 @@ function handleCommand(c){
  else if(c.action==="announce")announce(c.value);
  else if(c.action==="toast")toast(c.value);
  else if(c.action==="tasks")renderTasks(c.value);
- else if(c.action==="reload")location.reload();
+ else if(c.action==="reload")location.replace(location.pathname+"?v="+Date.now()+location.hash); // cache-bust: GitHub Pages HTTP cache otherwise serves old code for ~10min
 }
 setInterval(pollCommands,2000);
 
