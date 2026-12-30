@@ -403,7 +403,7 @@ function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
   events:{onReady:()=>{ytReady=true; fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
               /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
@@ -714,6 +714,38 @@ function handleCommand(c){
  else if(c.action==="reload")location.reload();
 }
 setInterval(pollCommands,2000);
+
+/* ===== State reporting (Youssef 2026-12-30: verify playing before replying) =====
+   One reusable row in tablet_commands (done=true so pollCommands ignores it),
+   cmd={action:"_state",...}. Muse reads it to confirm PLAYING + time advancing
+   + not muted, instead of trusting that a command was merely queued/handled. */
+let stateRowId=parseInt(localStorage.getItem("tabletStateRow")||"0",10)||0,lastStateSig="";
+async function reportState(force){
+ if(!CFG.supabaseUrl||!token)return;
+ let st=null,vid="",title="",t=0,dur=0,muted=null,vol=null,quality="";
+ try{ if(player&&ytReady){ st=player.getPlayerState(); const d=player.getVideoData?player.getVideoData():{}; vid=d.video_id||""; title=d.title||"";
+   t=Math.round((player.getCurrentTime?player.getCurrentTime():0)*10)/10; dur=Math.round(player.getDuration?player.getDuration():0);
+   muted=player.isMuted?player.isMuted():null; vol=player.getVolume?player.getVolume():null;
+   quality=player.getPlaybackQuality?player.getPlaybackQuality():""; } }catch(e){}
+ const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,quality,adhan:!!window.__adhanPlaying};
+ const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
+ if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
+ lastStateSig=sig;
+ const h={apikey:CFG.publishableKey,Authorization:"Bearer "+CFG.publishableKey,"Content-Type":"application/json"};
+ try{
+  if(stateRowId){
+   const r=await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands?id=eq.${stateRowId}`,{method:"PATCH",keepalive:true,headers:{...h,Prefer:"return=representation"},body:JSON.stringify({cmd:state,token,done:true})});
+   const rows=await r.json().catch(()=>[]);
+   if(r.ok&&Array.isArray(rows)&&rows.length)return;
+   stateRowId=0;
+  }
+  const r=await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands`,{method:"POST",keepalive:true,headers:{...h,Prefer:"return=representation"},body:JSON.stringify({cmd:state,token,done:true})});
+  const rows=await r.json().catch(()=>[]);
+  if(Array.isArray(rows)&&rows[0]&&rows[0].id){stateRowId=rows[0].id;try{localStorage.setItem("tabletStateRow",String(stateRowId));}catch(e){}}
+ }catch(e){}
+}
+setInterval(()=>reportState(false),3000);
+setTimeout(()=>reportState(true),1500);
 
 /* Demo / local control: ?cmd=play_quran  and keyboard q/n/s */
 const q=new URLSearchParams(location.search).get("cmd");
