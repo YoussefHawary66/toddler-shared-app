@@ -263,9 +263,14 @@ function adhanUI(){const b=$("adhanBtn"); if(b)b.textContent=adhanOn?"🕌 ال�
 function toggleAdhan(){adhanOn=!adhanOn;localStorage.setItem("tabletAdhan",adhanOn?"1":"0");adhanUI();
  toast(adhanOn?"🕌 الأذان هيشتغل كامل وقت الصلاة":"🔕 الأذان مقفول");
  if(!adhanOn)stopAdhan(false);}
+function restoreAfterAdhan(){ // Youssef 2026-12-30: adhan always 100%, then back to his volume
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(curVol,3); }catch(e){}
+ if(typeof applyVolume==="function")applyVolume();
+}
 function stopAdhan(resume){
  const a=$("adhanAudio"); try{a.pause();a.currentTime=0;}catch(e){}
  const was=window.__adhanPlaying; window.__adhanPlaying=false;
+ if(was)restoreAfterAdhan();
  if(resume&&was&&wantPlay&&player&&ytReady){try{player.playVideo();}catch(e){} ensurePlaying();}
 }
 function playAdhan(key){
@@ -273,14 +278,15 @@ function playAdhan(key){
  const resumeQuran=!!playing;
  if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
  window.__adhanPlaying=true;
- a.volume=.95; a.muted=false;
+ a.volume=1; a.muted=false; // always 100%, whatever curVol/slider is
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(100,3); }catch(e){}
  toast(`🕌 حان وقت صلاة ${NAMES[key]} — الأذان`);
  a.onended=()=>stopAdhan(resumeQuran);
- a.onerror=()=>{window.__adhanPlaying=false;announce(`حان الآن وقت صلاة ${NAMES[key]}`);if(resumeQuran&&wantPlay){try{player.playVideo();}catch(e){}ensurePlaying();}};
+ a.onerror=()=>{window.__adhanPlaying=false;restoreAfterAdhan();announce(`حان الآن وقت صلاة ${NAMES[key]}`);if(resumeQuran&&wantPlay){try{player.playVideo();}catch(e){}ensurePlaying();}};
  const pr=a.play();
  if(pr&&pr.catch)pr.catch(()=>{ // autoplay blocked: one tap anywhere starts it
    toast("🕌 حان وقت الصلاة — دوس أي حتة عشان الأذان يشتغل");
-   const go=()=>{a.play().catch(()=>{});document.removeEventListener("pointerdown",go);};
+   const go=()=>{a.volume=1;a.muted=false;try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(100,3); }catch(e){} a.play().catch(()=>{});document.removeEventListener("pointerdown",go);};
    document.addEventListener("pointerdown",go);
  });
 }
@@ -552,6 +558,13 @@ function ensurePlaying(){
     if(curVol>0&&player.unMute)player.unMute();
     if(player.setVolume)player.setVolume(curVol);
     if(st!==YT.PlayerState.BUFFERING)player.playVideo();
+    /* Fresh reload + no tap yet: Brave blocks autoplay WITH sound
+       (verified 2026-12-30 via _state: hasBeenActive=false, playerState=-1,
+       muted=false). We will NOT fall back to muted. Ask for the one tap
+       that unlocks sound; the pointerdown handler then plays unmuted and
+       sticky activation keeps every later remote play unmuted. */
+    if(ms===9000&&st!==YT.PlayerState.PLAYING&&navigator.userActivation&&!navigator.userActivation.hasBeenActive)
+      toast("▶ دوس أي حتة مرة واحدة عشان يشتغل بصوت");
     reportState(true);
    }catch(e){}
   },ms));
@@ -616,7 +629,8 @@ function applyVolume(){
  //    the reliable path: on mobile/WebView YouTube's setVolume is often ignored
  //    and audible volume follows the device. Needs Fully: Advanced Web
  //    Settings > Enable JavaScript Interface (PLUS, free to try w/ watermark).
- try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(curVol,3); }catch(e){}
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(window.__adhanPlaying?100:curVol,3); }catch(e){}
+ if(window.__adhanPlaying){try{const aa=$("adhanAudio");aa.volume=1;aa.muted=false;}catch(e){} syncVolUI(); return;}
  // 2) YouTube player volume too (works on desktop, harmless if ignored).
  //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
@@ -659,6 +673,11 @@ setInterval(()=>{
     try{player.unMute();player.setVolume(curVol);}catch(_){}
     if(st!==1&&st!==3&&Date.now()-playRequestedAt<90000){try{player.playVideo();}catch(_){}}
     reportState(true); return;
+  }
+  if(wantPlay&&mode==="youtube"&&st!==1&&st!==3&&Date.now()-playRequestedAt<300000&&!(typeof ttsSpeaking!=="undefined"&&ttsSpeaking)){
+    if(curVol>0){try{player.unMute();player.setVolume(curVol);}catch(_){}}
+    try{player.playVideo();}catch(_){}
+    return;
   }
   if(!playing)return;
   if(Math.abs(actual-curVol)>2||(curVol===0&&!muted))applyVolume();
