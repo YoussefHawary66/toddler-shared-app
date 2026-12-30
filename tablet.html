@@ -566,7 +566,13 @@ function ensurePlaying(){
     const st=player.getPlayerState();
     const muted=player.isMuted?player.isMuted():false;
     if(st===YT.PlayerState.PLAYING&&!(curVol>0&&muted)){playing=true;setPlayingUI(true,false);applyVolume();reportState(true);return;}
-    if(curVol>0&&player.unMute)player.unMute();
+    /* No tap yet (fresh reload): start MUTED (always allowed), then the
+       enforcer/onStateChange unmutes once PLAYING — with the Brave Autoplay
+       site exception (github.io + youtube.com, Youssef 2026-12-31) that
+       unmute should be allowed with sound, no tap needed. */
+    const canSound=!navigator.userActivation||navigator.userActivation.hasBeenActive;
+    if(canSound){if(curVol>0&&player.unMute)player.unMute();}
+    else if(player.mute)player.mute();
     if(player.setVolume)player.setVolume(actualVol());
     if(st!==YT.PlayerState.BUFFERING)player.playVideo();
     /* Fresh reload + no tap yet: Brave blocks autoplay WITH sound
