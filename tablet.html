@@ -570,6 +570,10 @@ function ensurePlaying(){
        enforcer/onStateChange unmutes once PLAYING — with the Brave Autoplay
        site exception (github.io + youtube.com, Youssef 2026-12-31) that
        unmute should be allowed with sound, no tap needed. */
+    /* Synthetic tap outside the video (Youssef asked to try 2026-12-31):
+       fires our own pointerdown handler; browser may still refuse sound
+       because the event is not trusted — state report will tell. */
+    try{const el=document.body;["pointerdown","mousedown","pointerup","mouseup","click"].forEach(t=>el.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:10,clientY:10})));}catch(e){}
     const canSound=!navigator.userActivation||navigator.userActivation.hasBeenActive;
     if(canSound){if(curVol>0&&player.unMute)player.unMute();}
     else if(player.mute)player.mute();
