@@ -49,8 +49,8 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .task{display:flex;align-items:center;gap:10px}
 .task .ttext{flex:1}
 .task .tsite{color:var(--mut);font-size:.82em}
-.doneBtn{flex:none;font-size:14px;padding:7px 14px;background:rgba(45,212,191,.14);color:var(--teal);border:1px solid rgba(45,212,191,.5)}
-.doneBtn:active{background:rgba(45,212,191,.35)}
+.doneBtn{flex:none;margin-inline-start:auto;font-size:11px;font-weight:700;line-height:1;padding:4px 10px;background:transparent;color:var(--gold);border:1px solid rgba(232,182,76,.45);border-radius:999px;box-shadow:none;white-space:nowrap}
+.doneBtn:active{background:rgba(232,182,76,.16)}
 #status{display:none}
 #voiceWrap{position:absolute;top:14px;left:14px;z-index:41;display:flex;align-items:center;gap:8px;direction:rtl}
 #voiceBtn{width:46px;height:46px;flex:none;padding:0;display:grid;place-items:center;background:transparent;border:1px solid rgba(232,182,76,.45);border-radius:50%;color:var(--gold);font-size:20px;line-height:1;box-shadow:none}
@@ -279,7 +279,7 @@ function renderTasks(list){
    const pending=!done&&(typeof t==="object"?!!t.pending:/^⏳/.test(raw));
    const txt=String(raw).replace(/^[✅⏳]\s*/,"");
    return {id:typeof t==="object"?t.id:null,site:typeof t==="object"?t.site:"",done,pending,txt};});
- const row=t=>`<div class="task ${t.done?'done':''}"><span class="ttext">${t.done?'✅':t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${!t.done&&t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✅ اتعمل</button>`:""}</div>`;
+ const row=t=>`<div class="task ${t.done?'done':''}"><span class="ttext">${t.done?'✅':t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${!t.done&&t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✓ اتعمل</button>`:""}</div>`;
  const active=items.filter(t=>!t.done&&!t.pending), pending=items.filter(t=>t.pending), done=items.filter(t=>t.done);
  $("tasks").innerHTML=(active.map(row).join("")+done.map(row).join("")+(pending.length?`<div class="pending">${pending.map(row).join("")}</div>`:""))||'<div class="mut">مفيش مهام 🎉</div>';
 }
