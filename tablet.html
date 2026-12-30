@@ -63,8 +63,8 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #voiceBtn.on{border-color:var(--teal);color:var(--teal);animation:micPulse 1.6s ease-in-out infinite}
 #voiceBtn.err{border-color:#ef4444;color:#ef4444;animation:none}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,212,191,.35)}50%{box-shadow:0 0 0 9px rgba(45,212,191,0)}}
-#voiceStatus{display:none;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#voiceStatus.show{display:block}
+#voiceStatus{display:none!important;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceStatus.show{display:none!important}
 #installBtn{position:fixed;bottom:12px;left:22px;z-index:31;font-size:15px;padding:10px 16px;display:none;border:1px solid rgba(232,182,76,.55)}
 #temprow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px}
 #tempblock{flex:none}
@@ -724,7 +724,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recog=null, voiceOn=false, awakeUntil=0, voiceRestart=null, voiceErr=false, recogLive=false;
 let wakeRequired=localStorage.getItem("tabletWake")==="1"; // default OFF: just say the command
 function normAr(t){return (t||"").toLowerCase().replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[؟?!.,،]/g," ").replace(/\s+/g," ").trim();}
-function voiceStatus(msg,show=true){const el=$("voiceStatus");if(el.textContent!==msg)el.textContent=msg;el.classList.toggle("show",show&&!!msg);}
+function voiceStatus(msg,show=true){const el=$("voiceStatus");el.textContent="";el.classList.remove("show");}
 function voiceUI(){const b=$("voiceBtn");b.classList.toggle("on",voiceOn&&!voiceErr);b.classList.toggle("err",voiceErr);
  if(!voiceOn)voiceStatus("",false);}
 /* ===== Gemini voice (primary): local VAD -> short WAV -> Cloudflare Worker
