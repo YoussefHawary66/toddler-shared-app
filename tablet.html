@@ -545,9 +545,19 @@ function ensurePlaying(){
     const st=player.getPlayerState();
     if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);applyVolume();return;}
     if(st===YT.PlayerState.BUFFERING){applyVolume();return;}
-    /* NEVER mute to force autoplay (2026-12-30, after revert): the video
-       then plays with NO sound, because Brave blocks programmatic unmute
-       without a real tap. Always start with sound at curVol. */
+    /* Sound first at curVol. Only if autoplay-with-sound is still blocked
+       after ~6s (fresh reload, no tap yet — verified via _state reporting
+       2026-12-30: playerState stayed -1) fall back to muted autoplay so the
+       video at least plays, and ask for one tap for sound. NEVER unmute
+       programmatically after that (Brave pauses it / stays silent);
+       the pointerdown handler unmutes on a real tap. */
+    if(ms>=6000&&curVol>0){
+      try{player.mute();}catch(_){}
+      player.playVideo();
+      toast("▶ شغال من غير صوت — دوس أي حتة عشان الصوت");
+      reportState(true);
+      return;
+    }
     if(curVol>0&&player.unMute)player.unMute();
     if(player.setVolume)player.setVolume(curVol);
     player.playVideo();
