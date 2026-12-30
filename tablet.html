@@ -502,10 +502,12 @@ function fullyVol(){ // Android media-stream volume via Fully JS interface, if e
  return null;
 }
 let lastVolUI=-1;
-function syncVolUI(){
- if(curVol===lastVolUI)return; lastVolUI=curVol;
- const s=$("volSlider"); if(s){if(Number(s.value)!==curVol)s.value=curVol; s.style.setProperty("--fill",curVol+"%");}
- const l=$("volLabel"); if(l)l.textContent=curVol+"%";
+function displayVol(){return window.__ducked?Math.max(2,Math.round(curVol*0.3)):curVol;}
+function syncVolUI(force){
+ const dv=displayVol(), s=$("volSlider");
+ if(!force&&dv===lastVolUI&&s&&Number(s.value)===dv)return; lastVolUI=dv;
+ if(s){if(Number(s.value)!==dv)s.value=dv; s.style.setProperty("--fill",dv+"%");}
+ const l=$("volLabel"); if(l)l.textContent=dv+"%";
 }
 function applyVolume(){
  // 1) Device volume via Fully Kiosk JS interface (stream 3 = Music) — this is
@@ -557,7 +559,7 @@ function volumeUp(){setVolume(curVol+1);} function volumeDown(){setVolume(curVol
  s.addEventListener("input",()=>setVolume(Number(s.value),true));
  s.addEventListener("change",()=>setVolume(Number(s.value)));
 })();
-setInterval(syncVolUI,1500);
+setInterval(()=>syncVolUI(),400);
 
 /* ===== Announcements (TTS) + toast ===== */
 function announce(text){
@@ -656,7 +658,7 @@ let ttsSpeaking=false, ttsUntil=0;
 function dashContext(){
  const t=id=>{const el=$(id);return el?el.textContent.trim():"";};
  return {time:t("clock"),date:t("date"),hijri:t("hijri"),nextPrayer:t("countdown"),
-  weather:(t("weather")+" "+t("wdesc")).trim(),tasks:t("tasks").slice(0,600),
+  weather:(t("weather")+" "+t("wdesc")).trim(),tasks:t("tasks").slice(0,300),
   playing:!!playing,volume:curVol};
 }
 function runAction(a,v){
@@ -665,8 +667,8 @@ function runAction(a,v){
  else if(a==="resume"){if(!playing)pauseQuran();}
  else if(a==="stop")stopQuran();
  else if(a==="next")nextVideo();
- else if(a==="volume_up")volumeUp();
- else if(a==="volume_down")volumeDown();
+ else if(a==="volume_up")setVolume(curVol+10);
+ else if(a==="volume_down")setVolume(curVol-10);
  else if(a==="volume_set"&&v!==null&&v!==undefined)setVolume(v);
  else if(a==="mute")setVolume(0);
 }
@@ -701,12 +703,19 @@ let gemPending=null; window.__followUpUntil=0; window.__gateBoostUntil=0; let la
 window.__talkUntil=0;
 function duckQuran(on){
  if(on){ if(playing&&curVol>0&&player&&ytReady){window.__ducked=true;
-   try{player.setVolume(Math.max(2,Math.round(curVol*0.3)));}catch(e){}} }
- else if(window.__ducked){window.__ducked=false;applyVolume();}
+   try{player.setVolume(displayVol());}catch(e){} syncVolUI(true);} }
+ else if(window.__ducked){window.__ducked=false;applyVolume();syncVolUI(true);}
 }
 function openTalkWindow(ms,msg){
  window.__talkUntil=Date.now()+ms; window.__gateBoostUntil=0;
  duckQuran(true); if(msg)voiceStatus(msg);
+}
+function trimClip(samples){ // drop leading/trailing silence: smaller upload, faster Gemini
+ const win=160; let a=0,b=samples.length;
+ const loud=i=>{let s2=0;for(let k=i;k<Math.min(i+win,samples.length);k++)s2+=samples[k]*samples[k];return Math.sqrt(s2/win)>0.008;};
+ while(a+win<samples.length&&!loud(a))a+=win;
+ while(b-win>a&&!loud(b-win))b-=win;
+ return samples.slice(Math.max(0,a-800),Math.min(samples.length,b+800));
 }
 async function gemSend(samples){
  if(!voiceOn)return;
@@ -716,8 +725,8 @@ async function gemSend(samples){
  try{
   const ctl=new AbortController(); const kill=setTimeout(()=>ctl.abort(),18000);
   const r=await fetch(CFG.voiceChat,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctl.signal,
-   body:JSON.stringify({token,audio:wavB64(samples,16000),mime:"audio/wav",
-     history:chatHistory.slice(-6),context:dashContext()})});
+   body:JSON.stringify({token,audio:wavB64(trimClip(samples),8000),mime:"audio/wav",
+     history:chatHistory.slice(-4),context:dashContext()})});
   clearTimeout(kill);
   const j=await r.json().catch(()=>({}));
   if(r.status===503){ // key not set yet on the worker
@@ -763,7 +772,7 @@ async function startGemini(){
  try{await gemCtx.resume();}catch(e){} // reloads leave ctx suspended; without this the mic hears nothing
  const src=gemCtx.createMediaStreamSource(gemStream);
  gemProc=gemCtx.createScriptProcessor(4096,1,1);
- const inRate=gemCtx.sampleRate,ratio=inRate/16000;
+ const inRate=gemCtx.sampleRate,ratio=inRate/8000;
  let chunks=[],pre=[],speaking=false,silenceMs=0,noise=0.004,above=0;
  gemProc.onaudioprocess=e=>{
   if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];above=0;return;}
@@ -806,15 +815,15 @@ async function startGemini(){
     above++;
     if(!speaking&&above>=2){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");} // ~255ms sustained, not a recitation peak
     if(speaking){silenceMs=0;chunks.push.apply(chunks,down);
-      if(chunks.length>16000*8){const s2=chunks;chunks=[];speaking=false;above=0;gemSend(s2);}}
+      if(chunks.length>8000*6){const s2=chunks;chunks=[];speaking=false;above=0;gemSend(s2);}}
   }else{
     above=0;
     noise=Math.min(0.03,playing?noise*0.96+rms*0.04:noise*0.97+rms*0.03); // slow floor, capped
     if(speaking){
       chunks.push.apply(chunks,down);silenceMs+=input.length/inRate*1000;
-      if(silenceMs>500){const s2=chunks;chunks=[];speaking=false;silenceMs=0;
-        if(s2.length>16000*0.35)gemSend(s2);}
-    }else{pre.push.apply(pre,down);if(pre.length>16000*0.9)pre=pre.slice(-14400);} // 0.9s pre-roll: first word never clipped
+      if(silenceMs>300){const s2=chunks;chunks=[];speaking=false;silenceMs=0;
+        if(s2.length>8000*0.3)gemSend(s2);}
+    }else{pre.push.apply(pre,down);if(pre.length>8000*0.45)pre=pre.slice(-3600);} // 0.45s pre-roll: first word kept, clip stays small
   }
  };
  src.connect(gemProc);gemProc.connect(gemCtx.destination);
