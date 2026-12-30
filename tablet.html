@@ -186,13 +186,17 @@ if("serviceWorker" in navigator)window.addEventListener("load",()=>{navigator.se
 let prayers={}, player=null, ytReady=false, playing=false;
 let wantPlay=false, lastEndedAt=0, playRequestedAt=0; // play = WITH SOUND always (Youssef 2026-12-30: "lma 22olk sh8al tsh8lo b sot") — never muted autoplay // auto-next shuffle on ENDED (not after stop)
 let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80; curVol=Math.max(0,Math.min(100,curVol));
-/* Perceptual volume scale (Youssef 2026-12-31): slider % = loudness he hears,
-   player/device gets square-law actual = %^2/100 (100->100, 80->64, 60->36,
-   30->9, 20->4, 10->1). Linear % barely changed 100->30 and cliffed 5->1. */
-function actualVol(v){v=(v===undefined?curVol:v); if(!(v>0))return 0; return Math.max(0.01,v*v/100);}
-if(localStorage.getItem("tabletVolScale")!=="2"){ // migrate old linear % to same loudness on new scale (old 1% -> 10%)
- if(localStorage.getItem("tabletVol")!==null){curVol=Math.round(Math.sqrt(curVol*100)); localStorage.setItem("tabletVol",String(curVol));}
- localStorage.setItem("tabletVolScale","2");}
+/* Perceptual volume scale v3 (Youssef 2026-12-31, square-law rejected):
+   dB-linear/log scale — every +10% on the slider = +4dB heard, same step
+   everywhere. actual = 10^(%/50): 100->100, 90->63, 80->40, 60->16,
+   50->10, 30->4, 20->2.5, 10->1.6, 1->1.05. 0 = mute. */
+function actualVol(v){v=(v===undefined?curVol:v); if(!(v>0))return 0; return Math.pow(10,v/50);}
+if(localStorage.getItem("tabletVolScale")!=="3"){ // migrate to same loudness: v2 square % or old linear %
+ if(localStorage.getItem("tabletVol")!==null&&curVol>0){
+  const prevActual=localStorage.getItem("tabletVolScale")==="2"?curVol*curVol/100:curVol;
+  curVol=Math.max(1,Math.min(100,Math.round(50*Math.log10(Math.max(1,prevActual)))));
+  localStorage.setItem("tabletVol",String(curVol));}
+ localStorage.setItem("tabletVolScale","3");}
 
 /* ===== Clock / dates ===== */
 let hijriCache={key:"",text:""};
