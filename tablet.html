@@ -329,7 +329,7 @@ function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
   events:{onReady:()=>{ytReady=true; fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0&&!window.__awaitGesture){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
               /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
@@ -447,38 +447,60 @@ function playYoutube(){
 }
 let ensureTimers=[];
 function ensurePlaying(){
- /* Voice-triggered play bug 2026-12-30: video opened but did not play.
-    Causes: (1) Gemini TTS reply steals Android audio focus and pauses YT,
-    (2) autoplay-with-sound can leave the player CUED. Alexa-style fix:
-    keep asking the player to play until it reports PLAYING/BUFFERING,
-    and if still cued after ~2.5s, muted-autoplay then unmute. */
+ /* Voice play bug 2026-12-30 (Youssef: tries to play, cannot): the muted-
+    autoplay step added in the Alexa fix backfired — ensurePlaying muted at
+    2s, PLAYING handler + applyVolume unmuted at once, and Chrome/Brave
+    PAUSES a muted-autoplay video unmuted without a user gesture. Loop:
+    play muted -> unmute -> pause -> retry muted... timers end paused.
+    Fix: try unmuted play first (PWA/MEI usually allows it, as chat-command
+    play did); muted autoplay ONLY as last resort, and then stay muted
+    until a real tap unmutes (never programmatic unmute). */
  ensureTimers.forEach(clearTimeout); ensureTimers=[];
- [350,1000,2000,3500,6000].forEach((ms,i)=>{
+ [350,1000,2000,3500,6000,9000].forEach((ms,i)=>{
   ensureTimers.push(setTimeout(()=>{
-   if(!wantPlay||mode!=="youtube"||!player||!ytReady)return;
+   if(!wantPlay||mode!=="youtube"||!player||!ytReady||ttsSpeaking)return;
    try{
     const st=player.getPlayerState();
-    if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);applyVolume();return;}
+    if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);if(!window.__awaitGesture)applyVolume();return;}
     if(st===YT.PlayerState.BUFFERING)return;
-    if(i>=2&&player.mute)player.mute(); // muted autoplay is allowed; unmuted on PLAYING above
+    if(i>=4&&player.mute){ // last resort: muted autoplay, tap to unmute
+      window.__awaitGesture=true; player.mute(); player.playVideo();
+      toast("▶ شغال — دوس أي حتة عشان الصوت"); setStatus("دوس أي حتة عشان الصوت 🔊");
+      return;
+    }
     player.playVideo();
    }catch(e){}
   },ms));
  });
 }
+document.addEventListener("pointerdown",e=>{
+ if(e.target.closest&&e.target.closest("button,input,a"))return;
+ if(window.__awaitGesture){window.__awaitGesture=false;
+  try{player.unMute();player.playVideo();}catch(e){} applyVolume(); ensurePlaying();}
+},true);
 function setPlayingUI(on,paused){
  document.body.classList.toggle("playing",!!on);
  $("pauseBtn").textContent=paused?"▶ كمّل":"⏸ إيقاف مؤقت";
 }
-function pauseQuran(){ saveLast();
+let lastToggleAt=0;
+function pauseQuran(){
+ /* Double-tap feel 2026-12-30: pressing pause toggled back to play because
+    ensurePlaying timers (and TTS-done) resurrected playback after a manual
+    pause, and play/pause buttons swap in the same spot. Manual pause now
+    cancels ensure timers + wantPlay; 700ms debounce eats double-fires. */
+ const now=Date.now(); if(now-lastToggleAt<700)return; lastToggleAt=now;
+ saveLast();
  const a=$("audio");
  if(mode==="mp3"){
-   if(a.paused){a.play();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
-   else{a.pause();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
+   if(a.paused){wantPlay=true;a.play();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
+   else{wantPlay=false;a.pause();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
  }else if(player){
    try{
-     if(player.getPlayerState()===YT.PlayerState.PLAYING){player.pauseVideo();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
-     else{player.playVideo();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
+     const st=player.getPlayerState();
+     if(st===YT.PlayerState.PLAYING||st===YT.PlayerState.BUFFERING){
+       wantPlay=false; ensureTimers.forEach(clearTimeout); ensureTimers=[];
+       player.pauseVideo();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");
+     }else{wantPlay=true;player.playVideo();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");ensurePlaying();}
    }catch(e){}
  }
 }
@@ -519,7 +541,7 @@ function applyVolume(){
  //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
   try{
-   if(curVol>0&&player.unMute)player.unMute();
+   if(curVol>0&&player.unMute&&!window.__awaitGesture)player.unMute();
    if(curVol===0&&player.mute)player.mute();
    player.setVolume(curVol);
   }catch(e){}
@@ -675,23 +697,28 @@ function runAction(a,v){
 /* Speak Gemini's reply locally the instant the single /chat call returns.
    Mic VAD is muted while speaking so it never hears itself, and Quran
    pauses for the reply then resumes (unless the action changed it). */
-async function speakReply(text,action){
- /* Single-call design (Youssef: no AI-to-AI relay/delay): the one Gemini
-    /chat call already returned reply+action; speak it locally right now
-    instead of a second Gemini TTS round-trip. */
- if(!text)return;
+async function speakReply(text,action,onDone){
+ /* Single-call design (Youssef: no AI-to-AI relay/delay): speak locally.
+    Play actions are DEFERRED until this reply finishes (gemSend passes
+    onDone): TTS steals Android audio focus and pauses YouTube, so starting
+    the video first then speaking over it left it paused. Serialize them. */
+ const finish=()=>{if(onDone)onDone();};
+ if(!text){finish();return;}
+ const voices=speechSynthesis.getVoices();
+ if(voices.length&&!voices.some(v=>v.lang&&v.lang.startsWith("ar"))){voiceStatus("ميوز: \u00ab"+text+"\u00bb");finish();return;}
  const resumeQuran=playing&&action==="none";
  if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
  ttsSpeaking=true; voiceStatus("ميوز: \u00ab"+text+"\u00bb");
  const done=()=>{if(!ttsSpeaking)return;ttsSpeaking=false;ttsUntil=Date.now()+900;
-   if(resumeQuran||action==="play_quran"||action==="next"||action==="resume"){wantPlay=true;try{player.playVideo();}catch(e){} ensurePlaying();}
+   if(resumeQuran){wantPlay=true;try{player.playVideo();}catch(e){} ensurePlaying();}
+   finish();
    if(voiceOn)voiceStatus("بسمعك\u2026 اتكلم");};
  try{
   speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=1.0;
-  const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith("ar")); if(v)u.voice=v;
+  const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=1.05;
+  const v=voices.find(v=>v.lang&&v.lang.startsWith("ar")); if(v)u.voice=v;
   u.onend=done; u.onerror=done; speechSynthesis.speak(u);
-  setTimeout(done,Math.min(12000,Math.max(3000,text.length*140)));
+  setTimeout(done,Math.min(4500,Math.max(1800,text.length*110)));
  }catch(e){done();}
 }
 let gemPending=null; window.__followUpUntil=0; window.__gateBoostUntil=0; let lastVolAction={v:null,at:0};
@@ -753,9 +780,10 @@ async function gemSend(samples){
     chatHistory=chatHistory.slice(-12);
     try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
   }
-  if(action!=="none")runAction(action,j.value);
+  const deferPlay=reply&&(action==="play_quran"||action==="next"||action==="resume");
+  if(action!=="none"&&!deferPlay)runAction(action,j.value);
   window.__followUpUntil=Date.now()+10000; openTalkWindow(10000); // follow-up: keep listening, Quran ducked
-  if(reply)speakReply(reply,action); // not awaited: listening resumes at once (mic muted only while speaking)
+  if(reply)speakReply(reply,action,deferPlay?()=>runAction(action,j.value):null);
   else voiceStatus("بسمعك… اتكلم");
  }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");duckQuran(false);}
  finally{
