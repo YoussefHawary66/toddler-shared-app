@@ -99,10 +99,21 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </style>
 <script>
 /* Pin layout height to the actually-visible viewport (see #dash note). */
-(function(){function fit(){var h=(window.visualViewport&&visualViewport.height)||window.innerHeight;
- if(h)document.documentElement.style.setProperty("--app-height",h+"px");}
- fit();addEventListener("resize",fit);addEventListener("orientationchange",function(){setTimeout(fit,60);setTimeout(fit,300)});
- if(window.visualViewport)visualViewport.addEventListener("resize",fit);})();
+(function(){var lastH=0,lastW=0,timer=null;
+ function fit(force){var h=Math.round((window.visualViewport&&visualViewport.height)||window.innerHeight);
+  var w=Math.round(window.innerWidth);
+  /* Hysteresis: Android visualViewport height oscillates by a few px (nav
+     bar / scroll) — applying every wobble relayouts the whole grid and the
+     page visibly shakes. Only real changes (orientation, keyboard, >24px)
+     move the layout, debounced. */
+  if(!force&&Math.abs(h-lastH)<24&&w===lastW)return;
+  lastH=h;lastW=w;
+  if(h)document.documentElement.style.setProperty("--app-height",h+"px");}
+ fit(true);
+ function soon(){clearTimeout(timer);timer=setTimeout(function(){fit(false);},200);}
+ addEventListener("resize",soon);
+ addEventListener("orientationchange",function(){setTimeout(function(){fit(true);},60);setTimeout(function(){fit(true);},300)});
+ if(window.visualViewport)visualViewport.addEventListener("resize",soon);})();
 </script>
 </head>
 <body>
@@ -183,13 +194,14 @@ function hijriLine(now){
  }catch(e){}
  hijriCache={key,text};return text;
 }
+function setText(id,txt){const el=$(id); if(el&&el.textContent!==txt)el.textContent=txt;} // no DOM write = no repaint flicker
 function tick(){
  const now=new Date();
- $("clock").textContent=now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"});
- $("date").textContent=now.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"});
- $("hijri").textContent=hijriLine(now);
- $("qoverlay").textContent="🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||"");
+ setText("clock",now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"}));
+ setText("date",now.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}));
+ setText("hijri",hijriLine(now));
  updateCountdown(now);
+ setText("qoverlay","🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||""));
 }
 setInterval(tick,1000);
 
@@ -227,9 +239,9 @@ function renderPrayers(){
 }
 let athanDone="";
 function updateCountdown(now){
- const nxt=nextPrayer(now); if(!nxt){$("countdown").textContent="";return;}
+ const nxt=nextPrayer(now); if(!nxt){setText("countdown","");return;}
  const diff=nxt.at-now, h=Math.floor(diff/36e5), m=Math.floor(diff%36e5/6e4), s=Math.floor(diff%6e4/1e3);
- $("countdown").textContent=`${NAMES[nxt.key]} بعد ${h?h+" ساعة و":""}${m} دقيقة`;
+ setText("countdown",`${NAMES[nxt.key]} بعد ${h?h+" ساعة و":""}${m} دقيقة`);
  if(diff<1500 && athanDone!==nxt.key+now.toDateString()){
    athanDone=nxt.key+now.toDateString();
    announce(`حان الآن وقت صلاة ${NAMES[nxt.key]}`);
@@ -337,7 +349,7 @@ window.addEventListener("resize",fitPlayer);
 const QLABEL={tiny:"144p",small:"240p",medium:"360p",large:"480p",hd720:"720p",hd1080:"1080p",highres:"1080p+",auto:"auto"};
 function showQuality(q){
  let cur=q||""; try{if(!cur&&player&&player.getPlaybackQuality)cur=player.getPlaybackQuality();}catch(e){}
- const b=$("qBadge"); if(b)b.textContent=QLABEL[cur]||cur||"144p";
+ const b=$("qBadge"),lbl=QLABEL[cur]||cur||"144p"; if(b&&b.textContent!==lbl)b.textContent=lbl;
 }
 function force144(){ showQuality(); } // real pin lives in tablet-144p.user.js
 setInterval(showQuality,2000);
@@ -417,7 +429,9 @@ function fullyVol(){ // Android media-stream volume via Fully JS interface, if e
  try{ if(window.fully&&fully.getAudioVolume)return Math.round(fully.getAudioVolume(3)); }catch(e){}
  return null;
 }
+let lastVolUI=-1;
 function syncVolUI(){
+ if(curVol===lastVolUI)return; lastVolUI=curVol;
  const s=$("volSlider"); if(s){if(Number(s.value)!==curVol)s.value=curVol; s.style.setProperty("--fill",curVol+"%");}
  const l=$("volLabel"); if(l)l.textContent=curVol+"%";
 }
@@ -496,9 +510,17 @@ async function pollCommands(){
   const rows=await r.json();
   for(const row of rows){
     if(row.token!==token)continue; // ignore anyone without the secret
-    handleCommand(row.cmd||{});
-    await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands?id=eq.${row.id}`,
-      {method:"PATCH",headers:{...h,"Content-Type":"application/json"},body:JSON.stringify({done:true})});
+    /* Mark done BEFORE handling, and remember handled ids in sessionStorage
+       (survives reload in the same tab). Bug 2026-12-30: handling first meant
+       a reload command reloaded the page before the PATCH landed, the row
+       stayed done=false, and the tablet reload-looped every 2s (site shaking).
+       Now a command can never run twice, even if the PATCH fails. */
+    let seen=[]; try{seen=JSON.parse(sessionStorage.getItem("tabletCmdSeen")||"[]");}catch(e){}
+    const already=seen.includes(row.id);
+    if(!already){seen.push(row.id); try{sessionStorage.setItem("tabletCmdSeen",JSON.stringify(seen.slice(-50)));}catch(e){}}
+    try{await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_commands?id=eq.${row.id}`,
+      {method:"PATCH",keepalive:true,headers:{...h,"Content-Type":"application/json"},body:JSON.stringify({done:true})});}catch(e){}
+    if(!already)handleCommand(row.cmd||{});
   }
  }catch(e){}
 }
@@ -537,7 +559,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recog=null, voiceOn=false, awakeUntil=0, voiceRestart=null, voiceErr=false, recogLive=false;
 let wakeRequired=localStorage.getItem("tabletWake")==="1"; // default OFF: just say the command
 function normAr(t){return (t||"").toLowerCase().replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[؟?!.,،]/g," ").replace(/\s+/g," ").trim();}
-function voiceStatus(msg,show=true){const el=$("voiceStatus");el.textContent=msg;el.classList.toggle("show",show&&!!msg);}
+function voiceStatus(msg,show=true){const el=$("voiceStatus");if(el.textContent!==msg)el.textContent=msg;el.classList.toggle("show",show&&!!msg);}
 function voiceUI(){const b=$("voiceBtn");b.classList.toggle("on",voiceOn&&!voiceErr);b.classList.toggle("err",voiceErr);
  if(!voiceOn)voiceStatus("",false);}
 /* ===== Gemini voice (primary): local VAD -> short WAV -> Cloudflare Worker
@@ -653,7 +675,7 @@ const VOICE_ERRORS={"not-allowed":"المايك مقفول — اسمح له م�
 function startVoice(){
  if(!SR||!voiceOn||recogLive)return;
  recog=new SR(); recog.lang="ar-EG"; recog.continuous=true; recog.interimResults=true; recog.maxAlternatives=3;
- recog.onstart=()=>{recogLive=true;voiceErr=false;voiceUI();
+ recog.onstart=()=>{recogLive=true;voiceErr=false;window.__srFails=0;voiceUI();
    voiceStatus(wakeRequired?"بسمعك… يا ميوز + الأمر":"بسمعك… قول الأمر");};
  recog.onspeechstart=()=>voiceStatus("سمعتك، بتكلم…");
  recog.onresult=e=>{
@@ -679,7 +701,9 @@ function startVoice(){
    } else if(msg) voiceStatus(msg);
  };
  recog.onend=()=>{recogLive=false;
-   if(voiceOn){clearTimeout(voiceRestart);voiceRestart=setTimeout(startVoice,600);}};
+   if(voiceOn){window.__srFails=(window.__srFails||0)+1;
+     const wait=Math.min(600*Math.pow(2,window.__srFails-1),8000);
+     clearTimeout(voiceRestart);voiceRestart=setTimeout(startVoice,wait);}};
  try{recog.start();}catch(e){recogLive=false;
    if(voiceOn){clearTimeout(voiceRestart);voiceRestart=setTimeout(startVoice,1200);}}
 }
