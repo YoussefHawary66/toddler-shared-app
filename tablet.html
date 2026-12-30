@@ -70,12 +70,14 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #tempblock{flex:none}
 #templine{display:flex;align-items:baseline;gap:9px}
 #whilo{font-size:15px;font-weight:700;color:var(--mut);white-space:nowrap}
-#controls{direction:rtl;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px;z-index:30;margin-top:12px}
-#controls button{font-size:14px;padding:8px 16px;white-space:nowrap}
+#controls{direction:ltr;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px;z-index:30;margin-top:12px;width:100%}
+#controls button{font-size:13px;font-weight:700;padding:7px 11px;min-width:0;white-space:nowrap;background:rgba(255,255,255,.05);color:var(--txt);border:1px solid rgba(232,182,76,.35);box-shadow:none}
+#controls button:active{background:rgba(232,182,76,.16)}
+#controls #pauseBtn{background:rgba(232,182,76,.14);border-color:rgba(232,182,76,.6);color:var(--gold)}
+#controls #stopBtn{margin-left:auto;background:transparent;border-color:rgba(239,68,68,.45);color:#f87171}
+#controls #stopBtn:active{background:rgba(239,68,68,.14)}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
 button.ghost{background:rgba(255,255,255,.12);color:var(--txt)}
-button.stop{background:linear-gradient(135deg,#b91c1c,#ef4444);color:#fff}
-button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
 #volrow{direction:ltr;display:flex;align-items:center;justify-content:center;gap:12px;margin:12px auto 0;z-index:30;width:min(100%,460px);padding:7px 16px;background:rgba(255,255,255,.035);border:1px solid rgba(232,182,76,.22);border-radius:999px}
 #volrow button{flex:none;width:26px;height:26px;padding:0;display:grid;place-items:center;background:none;border:1px solid rgba(255,255,255,.16);border-radius:50%;color:var(--gold);font-size:16px;font-weight:400;line-height:1}
 #volrow button:active{background:rgba(232,182,76,.16)}
@@ -86,10 +88,7 @@ button.pause{background:rgba(255,255,255,.18);color:var(--txt)}
 #volSlider::-moz-range-progress{height:3px;border-radius:999px;background:var(--gold)}
 #volSlider::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--gold);border:2px solid #000;box-shadow:0 0 0 1px rgba(232,182,76,.55)}
 #volLabel{flex:none;font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--gold);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
-#pauseBtn,#stopBtn{display:none}
-body.playing #pauseBtn,body.playing #stopBtn{display:inline-block}
-body.playing #playBtn{display:none}
-body.expanded #controls{position:fixed;right:50%;transform:translateX(50%);bottom:14px;top:auto;margin:0;gap:8px}
+body.expanded #controls{position:fixed;right:50%;transform:translateX(50%);bottom:14px;top:auto;margin:0;gap:8px;width:min(96vw,760px)}
 body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 #clockcard{display:flex;flex-direction:column;position:relative;overflow:hidden;min-height:0}
 #clockcard>*{flex:none}
@@ -135,10 +134,10 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
     <div id="controls">
-      <button id="playBtn" onclick="playQuran()">▶ شغّل القرآن</button>
-      <button id="pauseBtn" class="pause" onclick="pauseQuran()">⏸ إيقاف مؤقت</button>
-      <button id="stopBtn" class="stop" onclick="stopQuran()">⏹ وقّف القرآن</button>
-      <button class="ghost" onclick="nextVideo()">⏭ اللي بعده</button>
+      <button id="prevBtn" onclick="prevVideo()" aria-label="اللي قبله">⏮ اللي قبله</button>
+      <button id="pauseBtn" onclick="pauseQuran()">▶ شغّل القرآن</button>
+      <button id="nextBtn" onclick="nextVideo()" aria-label="اللي بعده">اللي بعده ⏭</button>
+      <button id="stopBtn" onclick="stopQuran()">⏹ وقّف القرآن</button>
     </div>
     <div id="volrow">
       <button onclick="volumeDown()" aria-label="وطّي الصوت">−</button>
@@ -558,22 +557,32 @@ function ensurePlaying(){
 }
 function setPlayingUI(on,paused){
  document.body.classList.toggle("playing",!!on);
- $("pauseBtn").textContent=paused?"▶ كمّل":"⏸ إيقاف مؤقت";
+ $("pauseBtn").textContent=!on?"▶ شغّل القرآن":paused?"▶ كمّل":"⏸ إيقاف مؤقت";
 }
 function pauseQuran(){ saveLast();
+ if(!document.body.classList.contains("playing")){playQuran();return;} // stopped: pause button = play
  const a=$("audio");
  if(mode==="mp3"){
-   if(a.paused){a.play();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
-   else{a.pause();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
+   if(a.paused){wantPlay=true;a.play();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
+   else{wantPlay=false;ensureTimers.forEach(clearTimeout);a.pause();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
  }else if(player){
    try{
-     if(player.getPlayerState()===YT.PlayerState.PLAYING){player.pauseVideo();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
-     else{player.playVideo();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");}
+     if(player.getPlayerState()===YT.PlayerState.PLAYING){wantPlay=false;ensureTimers.forEach(clearTimeout);player.pauseVideo();playing=false;setPlayingUI(true,true);setStatus("إيقاف مؤقت ⏸");}
+     else{wantPlay=true;$("quran").classList.add("on");player.playVideo();playing=true;setPlayingUI(true,false);setStatus("القرآن شغال 🎧");ensurePlaying();}
    }catch(e){}
  }
 }
+function prevVideo(){ wantPlay=true; saveLast(); // اللي قبله
+ if(!player||!ytReady){playQuran();return;}
+ mode="youtube"; $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block"; $("audio").pause();
+ try{player.previousVideo();}catch(e){}
+ applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms)); ensurePlaying();
+ force144(); setTimeout(force144,1500);
+ setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
+}
 function nextVideo(){ wantPlay=true; saveLast(); // shuffle-next (Youssef: اللي بعده shuffle برضو)
- if(!player)return;
+ if(!player||!ytReady){playQuran();return;}
+ mode="youtube"; $("quran").classList.add("on"); $("mp3view").classList.remove("on"); $("player").style.display="block"; $("audio").pause();
  try{
   player.setShuffle(true);
   let len=90; try{const pl=player.getPlaylist(); if(pl&&pl.length)len=pl.length;}catch(e){}
@@ -581,8 +590,9 @@ function nextVideo(){ wantPlay=true; saveLast(); // shuffle-next (Youssef: ال�
   applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms)); ensurePlaying();
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
+ setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
 }
-function stopQuran(){ wantPlay=false; saveLast();
+function stopQuran(){ wantPlay=false; ensureTimers.forEach(clearTimeout); saveLast();
  if(player)player.pauseVideo();
  $("audio").pause();
  playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
@@ -592,7 +602,7 @@ function fullyVol(){ // Android media-stream volume via Fully JS interface, if e
  return null;
 }
 let lastVolUI=-1;
-function displayVol(){return window.__ducked?Math.max(2,Math.round(curVol*0.3)):curVol;}
+function displayVol(){return curVol;} // NO ducking: volume/slider stay exactly where he set them
 function syncVolUI(force){
  const dv=displayVol(), s=$("volSlider");
  if(!force&&dv===lastVolUI&&s&&Number(s.value)===dv)return; lastVolUI=dv;
@@ -634,8 +644,7 @@ function setVolume(v,quiet){
 }
 // Enforcer: if YouTube/the device drifted from curVol while playing, put it back.
 setInterval(()=>{
- if(window.__ducked&&Date.now()>window.__talkUntil&&Date.now()>window.__followUpUntil)duckQuran(false); // stuck duck = silent Quran
- if(!playing||!player||!ytReady||window.__ducked)return; // ducked for voice capture: don't fight it
+ if(!playing||!player||!ytReady)return;
  try{
   const actual=player.getVolume?Math.round(player.getVolume()):curVol;
   const muted=player.isMuted?player.isMuted():false;
@@ -695,6 +704,7 @@ function handleCommand(c){
  else if(c.action==="stop")stopQuran();
  else if(c.action==="pause")pauseQuran();
  else if(c.action==="next")nextVideo();
+ else if(c.action==="prev")prevVideo();
  else if(c.action==="volume")setVolume(typeof c.value==="string"&&(c.value[0]==="+"||c.value[0]==="-")?curVol+parseInt(c.value,10):c.value);
  else if(c.action==="volume_up")volumeUp();
  else if(c.action==="volume_down")volumeDown();
@@ -758,6 +768,7 @@ function runAction(a,v){
  else if(a==="resume"){if(!playing)pauseQuran();}
  else if(a==="stop")stopQuran();
  else if(a==="next")nextVideo();
+ else if(a==="prev")prevVideo();
  else if(a==="volume_up")setVolume(curVol+10);
  else if(a==="volume_down")setVolume(curVol-10);
  else if(a==="volume_set"&&v!==null&&v!==undefined)setVolume(v);
@@ -789,17 +800,13 @@ let gemPending=null; window.__followUpUntil=0; window.__gateBoostUntil=0; let la
 /* NO WAKE WORD (2026-12-30, Alexa method failed for Youssef: gate too high +
    wake phrase clipped by VAD then rejected in cloud). Alternative that fits
    a single tablet mic: just talk — Gemini itself ignores recitation — OR
-   double-clap, OR tap the mic. Clap/tap/follow-up = verified intent, only
-   THEN duck the Quran (ducking on raw sound caused 30<->10 oscillation). */
+   double-clap, OR tap the mic. NO volume ducking at all (Youssef
+   2026-12-30: ducking dropped his 11% to 3% just to hear him — unwanted;
+   earlier raw-sound ducking also oscillated 30<->10). Volume stays put. */
 window.__talkUntil=0;
-function duckQuran(on){
- if(on){ if(playing&&curVol>0&&player&&ytReady){window.__ducked=true;
-   try{player.setVolume(displayVol());}catch(e){} syncVolUI(true);} }
- else if(window.__ducked){window.__ducked=false;applyVolume();syncVolUI(true);}
-}
 function openTalkWindow(ms,msg){
  window.__talkUntil=Date.now()+ms; window.__gateBoostUntil=0;
- duckQuran(true); if(msg)voiceStatus(msg);
+ if(msg)voiceStatus(msg); // talk window only lowers the mic gate; Quran volume untouched
 }
 function trimClip(samples){ // drop leading/trailing silence: smaller upload, faster Gemini
  const win=160; let a=0,b=samples.length;
@@ -845,10 +852,10 @@ async function gemSend(samples){
     try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
   }
   if(action!=="none")runAction(action,j.value);
-  window.__followUpUntil=Date.now()+10000; openTalkWindow(10000); // follow-up: keep listening, Quran ducked
+  window.__followUpUntil=Date.now()+10000; openTalkWindow(10000); // follow-up: keep listening, volume untouched
   if(reply)speakReply(reply,action); // not awaited: listening resumes at once (mic muted only while speaking)
   else voiceStatus("بسمعك… اتكلم");
- }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");duckQuran(false);}
+ }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");}
  finally{
   gemBusy=false;
   if(gemPending&&voiceOn){const s2=gemPending;gemPending=null;gemSend(s2);}
@@ -880,7 +887,6 @@ async function startGemini(){
       openTalkWindow(12000,"سمعت التصقيف 👏 اتكلم دلوقتي");return;}
     window.__lastClapAt=nowMs;
   }
-  if(window.__ducked&&nowMs>window.__talkUntil&&!speaking)duckQuran(false);
   const down=[];for(let i=0;i<input.length;i+=ratio)down.push(input[Math.floor(i)]);
   /* How Alexa separates music from speech, applied here as far as a tablet
      browser allows (no mic array = no beamforming; that part is hardware):
@@ -890,16 +896,15 @@ async function startGemini(){
         level well above the adaptive recitation floor — like Alexa, nothing
         leaves the device on ordinary sound. Follow-up window after a reply
         lowers the gate (Alexa Follow Up Mode).
-     3) NO ducking on raw sound. Alexa ducks only AFTER the wake word is
-        verified; ducking on any loud recitation peak caused the volume to
-        oscillate 30% -> 10% -> 30% (duck = 30% of 30).
+     3) NO ducking ever (Youssef 2026-12-30): the Quran volume never drops
+        to hear him — 11% stays 11%, slider included.
      4) Cloud verification in gemSend: while Quran plays, a clip without the
         wake phrase is discarded and the gate is raised (learned rejection). */
   const talk=Date.now()<window.__talkUntil||Date.now()<window.__followUpUntil;
   const boost=Date.now()<window.__gateBoostUntil?1.25:1;
   /* Capped, reachable threshold: old max(0.03,noise*3.2)*1.9 with AGC off
      meant a normal voice across the room never opened the gate. */
-  const thresh=(talk?Math.max(0.007,noise*0.9) // Quran ducked in talk window, floor is stale-high
+  const thresh=(talk?Math.max(0.007,noise*0.9) // talk window: sensitive gate, volume untouched
     :playing?Math.min(0.035,Math.max(0.016,noise*2.0))
     :Math.min(0.03,Math.max(0.01,noise*2.2)))*boost;
   if(rms>thresh){
@@ -948,7 +953,7 @@ async function toggleVoice(){
    setTimeout(startVoice,350);
  } else { clearTimeout(voiceRestart); if(recog)try{recog.abort();}catch(e){} recogLive=false; voiceUI(); }
 }
-/* tap = talk now (verified intent: duck Quran, sensitive gate 12s),
+/* tap = talk now (verified intent: sensitive gate 12s, volume untouched),
    long-press = listening on/off. No wake word anywhere. */
 (function(){const b=$("voiceBtn");let timer=null,long=false;
  b.addEventListener("pointerdown",()=>{long=false;timer=setTimeout(()=>{long=true;
@@ -1015,6 +1020,7 @@ function execVoice(t,raw){
  const done=(msg,fn)=>{voiceStatus(msg);toast("🎤 "+msg);fn&&fn();return true;};
  if(/ايقاف مؤقت|وقف مؤقت|بوز|pause/.test(t))return done("إيقاف مؤقت ⏸",pauseQuran);
  if(/(شغل|شغيل|افتح)/.test(t)&&/قران/.test(t))return done("بشغّل القرآن 🎧",playQuran);
+ if(/اللي قبله|السابق|prev/.test(t))return done("اللي قبله ⏮",prevVideo);
  if(/اللي بعده|التالي|غير|بدل|next/.test(t))return done("اللي بعده ⏭",nextVideo);
  if(/(علي|اعلي|زود|ارفع) الصوت/.test(t))return done("بعلي الصوت 🔊",volumeUp);
  if(/(وطي|قلل|نقص|اخفض) الصوت/.test(t))return done("بوطي الصوت 🔉",volumeDown);
