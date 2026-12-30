@@ -279,16 +279,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 function renderTasks(list){
  const src=list||taskRows||CFG.tasks;
  const items=src.map(t=>{
-   const done=typeof t==="object"&&t.done, raw=typeof t==="object"?t.text:t;
+   const raw=typeof t==="object"?t.text:t;
+   const done=typeof t==="object"?!!t.done:/^✅/.test(raw);
    const pending=!done&&(typeof t==="object"?!!t.pending:/^⏳/.test(raw));
    const txt=String(raw).replace(/^[✅⏳]\s*/,"");
-   return {id:typeof t==="object"?t.id:null,site:typeof t==="object"?t.site:"",done,pending,txt};});
- const row=t=>`<div class="task ${t.done?'done':''}"><span class="ttext">${t.done?'✅':t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${!t.done&&t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✓ اتعمل</button>`:""}</div>`;
- const active=items.filter(t=>!t.done&&!t.pending), pending=items.filter(t=>t.pending), done=items.filter(t=>t.done);
+   return {id:typeof t==="object"?t.id:null,site:typeof t==="object"?t.site:"",done,pending,txt};})
+  .filter(t=>!t.done); // Youssef 2026-12-30: done tasks disappear completely, never shown
+ const row=t=>`<div class="task"><span class="ttext">${t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✓ اتعمل</button>`:""}</div>`;
+ const active=items.filter(t=>!t.pending), pending=items.filter(t=>t.pending);
  $("tasks").innerHTML=
   `<div class="tasksec">▶ Active${active.length?` (${active.length})`:""}</div>`+
   (active.length?active.map(row).join(""):'<div class="taskempty">مفيش مهام active</div>')+
-  done.map(row).join("")+
   `<div class="pending"><div class="tasksec pend">⏳ Pending${pending.length?` (${pending.length})`:""}</div>`+
   (pending.length?pending.map(row).join(""):'<div class="taskempty">مفيش مهام pending</div>')+`</div>`;
 }
@@ -298,16 +299,15 @@ async function loadTasks(){
   const h={apikey:CFG.publishableKey,Authorization:"Bearer "+CFG.publishableKey};
   const r=await fetch(`${CFG.supabaseUrl}/rest/v1/tablet_tasks?token=eq.${encodeURIComponent(token)}&order=sort.asc`,{headers:h});
   const rows=await r.json(); if(!Array.isArray(rows))return;
-  const today=new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});
-  // open tasks always; done only if done today (no old clutter)
-  taskRows=rows.filter(t=>!t.done||(t.done_at&&new Date(t.done_at).toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"})===today));
+  // done tasks are removed from display completely (Youssef 2026-12-30)
+  taskRows=rows.filter(t=>!t.done);
   const sig=JSON.stringify(taskRows.map(t=>[t.id,t.done,t.pending,t.text]));
   if(sig!==tasksSig){tasksSig=sig;renderTasks();}
  }catch(e){}
 }
 async function markDone(id){
  const t=(taskRows||[]).find(x=>x.id===id); if(!t||t.done)return;
- t.done=true;t.pending=false;tasksSig="";renderTasks(); // optimistic
+ t.done=true;t.pending=false;taskRows=taskRows.filter(x=>x.id!==id);tasksSig="";renderTasks(); // optimistic: gone at once
  const left=(taskRows||[]).filter(x=>!x.done&&!x.pending).length;
  toast("الله ينور يا يوسف ✅"+(left?` فاضل ${left}`:" خلصت كل الـ active 🎉"));
  try{
