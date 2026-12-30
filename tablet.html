@@ -147,7 +147,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="qBadge">144p</div></div>
   </section>
   <section id="leftcol">
-    <div class="card" style="padding:12px 16px"><div id="prayers"></div></div>
+    <div class="card" style="padding:12px 16px"><div style="display:flex;justify-content:flex-end;margin-bottom:2px"><button id="adhanBtn" class="ghost" style="font-size:12px;padding:4px 10px;border-radius:999px" onclick="toggleAdhan()"></button></div><div id="prayers"></div><audio id="adhanAudio" preload="auto" src="https://cdn.aladhan.com/audio/adhans/a9.mp3"></audio></div>
     <div class="card" id="taskcard"><h2>مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
 </main>
@@ -246,18 +246,57 @@ function renderPrayers(){
  const hero=nxt?`<div class="prayer-hero"><span class="pname">🕌 ${NAMES[nxt.key]}</span><span class="ptime">${prayers[nxt.key]}</span></div>`:"";
  const rest=keys.filter(k=>!nxt||k!==nxt.key)
   .map(k=>`<span class="pchip">${NAMES[k]} <b>${prayers[k]}</b></span>`).join("");
- $("prayers").innerHTML=hero+`<div class="prayer-rest">${rest}</div>`;
+ $("prayers").innerHTML=hero+`<div class="prayer-rest">${rest}</div>`; adhanUI();
+}
+/* Full adhan at prayer time (Youssef 2026-12-30): option toggle in the
+   prayer card, on by default, remembered. Pauses Quran, plays the whole
+   adhan (Aladhan CDN, same source as the timings), then resumes Quran. */
+let adhanOn=localStorage.getItem("tabletAdhan")!=="0";
+window.__adhanPlaying=false;
+function adhanUI(){const b=$("adhanBtn"); if(b)b.textContent=adhanOn?"🕌 الأذان: شغال":"🔕 الأذان: مقفول";}
+function toggleAdhan(){adhanOn=!adhanOn;localStorage.setItem("tabletAdhan",adhanOn?"1":"0");adhanUI();
+ toast(adhanOn?"🕌 الأذان هيشتغل كامل وقت الصلاة":"🔕 الأذان مقفول");
+ if(!adhanOn)stopAdhan(false);}
+function stopAdhan(resume){
+ const a=$("adhanAudio"); try{a.pause();a.currentTime=0;}catch(e){}
+ const was=window.__adhanPlaying; window.__adhanPlaying=false;
+ if(resume&&was&&wantPlay&&player&&ytReady){try{player.playVideo();}catch(e){} ensurePlaying();}
+}
+function playAdhan(key){
+ const a=$("adhanAudio"); if(!a)return;
+ const resumeQuran=!!playing;
+ if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
+ window.__adhanPlaying=true;
+ a.volume=.95; a.muted=false;
+ toast(`🕌 حان وقت صلاة ${NAMES[key]} — الأذان`);
+ a.onended=()=>stopAdhan(resumeQuran);
+ a.onerror=()=>{window.__adhanPlaying=false;announce(`حان الآن وقت صلاة ${NAMES[key]}`);if(resumeQuran&&wantPlay){try{player.playVideo();}catch(e){}ensurePlaying();}};
+ const pr=a.play();
+ if(pr&&pr.catch)pr.catch(()=>{ // autoplay blocked: one tap anywhere starts it
+   toast("🕌 حان وقت الصلاة — دوس أي حتة عشان الأذان يشتغل");
+   const go=()=>{a.play().catch(()=>{});document.removeEventListener("pointerdown",go);};
+   document.addEventListener("pointerdown",go);
+ });
 }
 let athanDone="";
+function checkAdhan(now){
+ for(const k of Object.keys(NAMES)){
+  if(k==="Sunrise"||!prayers[k])continue; // adhan for the five prayers, not sunrise
+  const[h,m]=prayers[k].split(":").map(Number);
+  const t=new Date(now); t.setHours(h,m,0,0);
+  const id=k+now.toDateString();
+  if(now>=t&&now-t<90000&&athanDone!==id&&localStorage.getItem("tabletAdhanDone")!==id){
+    athanDone=id; localStorage.setItem("tabletAdhanDone",id);
+    if(adhanOn)playAdhan(k);
+    else{announce(`حان الآن وقت صلاة ${NAMES[k]}`);toast(`🕌 حان وقت صلاة ${NAMES[k]}`);}
+  }
+ }
+}
 function updateCountdown(now){
  const nxt=nextPrayer(now); if(!nxt){setText("countdown","");return;}
  const diff=nxt.at-now, h=Math.floor(diff/36e5), m=Math.floor(diff%36e5/6e4), s=Math.floor(diff%6e4/1e3);
  setText("countdown",`${NAMES[nxt.key]} بعد ${h?h+" ساعة و":""}${m} دقيقة`);
- if(diff<1500 && athanDone!==nxt.key+now.toDateString()){
-   athanDone=nxt.key+now.toDateString();
-   announce(`حان الآن وقت صلاة ${NAMES[nxt.key]}`);
-   toast(`🕌 حان وقت صلاة ${NAMES[nxt.key]}`);
- }
+ checkAdhan(now);
  if(s===0)renderPrayers();
 }
 
@@ -446,6 +485,17 @@ function playYoutube(){
  setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
 }
 let ensureTimers=[];
+// Real tap = user activation: unmute/resume Quran with sound if it was
+// started by voice/remote and the browser kept it silent or cued.
+document.addEventListener("pointerdown",()=>{
+ if(!wantPlay||mode!=="youtube"||!player||!ytReady||window.__adhanPlaying)return;
+ try{
+  if(curVol>0&&player.unMute)player.unMute();
+  const st=player.getPlayerState();
+  if(st!==YT.PlayerState.PLAYING&&st!==YT.PlayerState.BUFFERING)player.playVideo();
+  applyVolume();
+ }catch(e){}
+},true);
 function ensurePlaying(){
  /* Voice-triggered play bug 2026-12-30: video opened but did not play.
     Causes: (1) Gemini TTS reply steals Android audio focus and pauses YT,
@@ -459,8 +509,12 @@ function ensurePlaying(){
    try{
     const st=player.getPlayerState();
     if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);applyVolume();return;}
-    if(st===YT.PlayerState.BUFFERING)return;
-    if(i>=2&&player.mute)player.mute(); // muted autoplay is allowed; unmuted on PLAYING above
+    if(st===YT.PlayerState.BUFFERING){applyVolume();return;}
+    /* NEVER mute to force autoplay (2026-12-30, after revert): the video
+       then plays with NO sound, because Brave blocks programmatic unmute
+       without a real tap. Always start with sound at curVol. */
+    if(curVol>0&&player.unMute)player.unMute();
+    if(player.setVolume)player.setVolume(curVol);
     player.playVideo();
    }catch(e){}
   },ms));
@@ -544,6 +598,7 @@ function setVolume(v,quiet){
 }
 // Enforcer: if YouTube/the device drifted from curVol while playing, put it back.
 setInterval(()=>{
+ if(window.__ducked&&Date.now()>window.__talkUntil&&Date.now()>window.__followUpUntil)duckQuran(false); // stuck duck = silent Quran
  if(!playing||!player||!ytReady||window.__ducked)return; // ducked for voice capture: don't fight it
  try{
   const actual=player.getVolume?Math.round(player.getVolume()):curVol;
@@ -775,7 +830,7 @@ async function startGemini(){
  const inRate=gemCtx.sampleRate,ratio=inRate/8000;
  let chunks=[],pre=[],speaking=false,silenceMs=0,noise=0.004,above=0;
  gemProc.onaudioprocess=e=>{
-  if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];above=0;return;}
+  if(!voiceOn||ttsSpeaking||window.__adhanPlaying||Date.now()<ttsUntil){speaking=false;chunks=[];above=0;return;}
   const input=e.inputBuffer.getChannelData(0);
   let sum=0,peak=0;for(let i=0;i<input.length;i++){sum+=input[i]*input[i];const a=Math.abs(input[i]);if(a>peak)peak=a;}
   const rms=Math.sqrt(sum/input.length);
