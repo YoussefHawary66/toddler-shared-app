@@ -26,7 +26,7 @@ body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:va
 #leftcol{display:grid;gap:12px;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0}
 #leftcol>.card{min-height:0;overflow:auto}
 #taskcard{display:flex;flex-direction:column;overflow:hidden}
-#tasks{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}
+#tasks{flex:1;display:flex;flex-direction:column;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
 #tasks .pending{margin-top:auto;padding-top:10px}
 .tasksec{font-size:13px;font-weight:800;letter-spacing:.4px;color:var(--teal);padding:8px 4px 2px;text-transform:uppercase}
 .tasksec.pend{color:var(--gold);border-top:1px solid var(--line)}
@@ -49,7 +49,7 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #weather{font-size:clamp(24px,3vw,36px);font-weight:800;line-height:1}
 .mut{color:var(--mut)} .task{padding:7px 4px;border-bottom:1px solid var(--line);font-size:clamp(14px,1.6vw,19px);line-height:1.45}
 .task.done{opacity:.45;text-decoration:line-through}
-.task{display:flex;align-items:center;gap:10px}
+.task{display:flex;align-items:center;gap:10px;flex:none}.task .ttext{min-width:0;overflow-wrap:anywhere}#tasks.compact .task{font-size:13px;padding:4px}#tasks.compact .tasksec{padding:5px 4px 1px}
 .task .ttext{flex:1}
 .task .tsite{color:var(--mut);font-size:.82em}
 .doneBtn{flex:none;margin-inline-start:auto;font-size:11px;font-weight:700;line-height:1;padding:4px 10px;background:transparent;color:var(--gold);border:1px solid rgba(232,182,76,.45);border-radius:999px;box-shadow:none;white-space:nowrap}
@@ -129,7 +129,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
-    <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
+    <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div><div class="mut" id="whilo" style="font-size:14px;margin-top:2px"></div></div></div>
     <div id="controls">
       <button id="playBtn" onclick="playQuran()">▶ شغّل القرآن</button>
       <button id="pauseBtn" class="pause" onclick="pauseQuran()">⏸ إيقاف مؤقت</button>
@@ -146,7 +146,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   </section>
   <section id="leftcol">
     <div class="card" style="padding:12px 16px"><div id="prayers"></div></div>
-    <div class="card" id="taskcard"><h2>✅ مهام النهاردة</h2><div id="tasks"></div></div>
+    <div class="card" id="taskcard"><h2>مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
 </main>
 
@@ -262,10 +262,11 @@ function updateCountdown(now){
 /* ===== Weather (Open-Meteo, no key) ===== */
 async function loadWeather(){
  try{
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${CFG.lat}&longitude=${CFG.lon}&current=temperature_2m,weather_code&timezone=Africa%2FCairo`);
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${CFG.lat}&longitude=${CFG.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=Africa%2FCairo`);
   const j=await r.json();
   $("weather").textContent=Math.round(j.current.temperature_2m)+"°";
   $("wdesc").textContent=CFG.city;
+  if(j.daily&&j.daily.temperature_2m_max)$("whilo").textContent="العظمى "+Math.round(j.daily.temperature_2m_max[0])+"° · الصغرى "+Math.round(j.daily.temperature_2m_min[0])+"°";
  }catch(e){}
 }
 
@@ -287,6 +288,7 @@ function renderTasks(list){
   .filter(t=>!t.done); // Youssef 2026-12-30: done tasks disappear completely, never shown
  const row=t=>`<div class="task"><span class="ttext">${t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✓ اتعمل</button>`:""}</div>`;
  const active=items.filter(t=>!t.pending), pending=items.filter(t=>t.pending);
+ $("tasks").classList.toggle("compact",items.length>6); // many tasks: shrink so all stay inside the frame
  $("tasks").innerHTML=
   `<div class="tasksec">▶ Active${active.length?` (${active.length})`:""}</div>`+
   (active.length?active.map(row).join(""):'<div class="taskempty">مفيش مهام active</div>')+
@@ -517,7 +519,7 @@ function setVolume(v,quiet){
 }
 // Enforcer: if YouTube/the device drifted from curVol while playing, put it back.
 setInterval(()=>{
- if(!playing||!player||!ytReady)return;
+ if(!playing||!player||!ytReady||window.__ducked)return; // ducked for voice capture: don't fight it
  try{
   const actual=player.getVolume?Math.round(player.getVolume()):curVol;
   const muted=player.isMuted?player.isMuted():false;
@@ -664,20 +666,25 @@ async function speakReply(text,action){
   const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=1.0;
   const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith("ar")); if(v)u.voice=v;
   u.onend=done; u.onerror=done; speechSynthesis.speak(u);
-  setTimeout(done,Math.max(4000,text.length*180));
+  setTimeout(done,Math.min(12000,Math.max(3000,text.length*140)));
  }catch(e){done();}
 }
+let gemPending=null;
 async function gemSend(samples){
- if(gemBusy||!voiceOn)return; gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
+ if(!voiceOn)return;
+ if(gemBusy){gemPending=samples;return;} // keep only the latest clip, never lose the newest words
+ gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
  try{
-  const r=await fetch(CFG.voiceChat,{method:"POST",headers:{"Content-Type":"application/json"},
+  const ctl=new AbortController(); const kill=setTimeout(()=>ctl.abort(),18000);
+  const r=await fetch(CFG.voiceChat,{method:"POST",headers:{"Content-Type":"application/json"},signal:ctl.signal,
    body:JSON.stringify({token,audio:wavB64(samples,16000),mime:"audio/wav",
-     history:chatHistory.slice(-8),context:dashContext()})});
+     history:chatHistory.slice(-6),context:dashContext()})});
+  clearTimeout(kill);
   const j=await r.json().catch(()=>({}));
   if(r.status===503){ // key not set yet on the worker
     voiceStatus("Gemini لسه مش متفعل — بصوت المتصفح");
     stopGemini(); gemFallback=true; if(SR)setTimeout(startVoice,400);
-    gemBusy=false; return;
+    return;
   }
   if(!r.ok)throw new Error(j.error||r.status);
   const heard=(j.heard||"").trim(), reply=(j.reply||"").trim(), action=j.action||"none";
@@ -688,11 +695,13 @@ async function gemSend(samples){
     try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
   }
   if(action!=="none")runAction(action,j.value);
-  if(reply)await speakReply(reply,action);
-  else if(heard)voiceStatus("بسمعك… اتكلم");
+  if(reply)speakReply(reply,action); // not awaited: listening resumes at once (mic muted only while speaking)
   else voiceStatus("بسمعك… اتكلم");
  }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");}
- gemBusy=false;
+ finally{
+  gemBusy=false;
+  if(gemPending&&voiceOn){const s2=gemPending;gemPending=null;gemSend(s2);}
+ }
 }
 async function startGemini(){
  try{
@@ -700,6 +709,7 @@ async function startGemini(){
  }catch(e){voiceOn=false;voiceErr=true;localStorage.setItem("tabletVoice","0");voiceUI();
   voiceStatus("المايك مقفول — اسمح له من إعدادات التطبيق");toast("🎤 المايك مقفول — اسمح للمايك وبعدين دوس 🎤 تاني");return;}
  gemCtx=new (window.AudioContext||window.webkitAudioContext)();
+ try{await gemCtx.resume();}catch(e){} // reloads leave ctx suspended; without this the mic hears nothing
  const src=gemCtx.createMediaStreamSource(gemStream);
  gemProc=gemCtx.createScriptProcessor(4096,1,1);
  const inRate=gemCtx.sampleRate,ratio=inRate/16000;
@@ -710,16 +720,23 @@ async function startGemini(){
   let sum=0;for(let i=0;i<input.length;i++)sum+=input[i]*input[i];
   const rms=Math.sqrt(sum/input.length);
   const down=[];for(let i=0;i<input.length;i+=ratio)down.push(input[Math.floor(i)]);
-  const thresh=Math.max(0.012,noise*3.2)*(playing?1.8:1); // Quran playing: demand louder voice
+  /* Distinguish Youssef from the Quran: (1) echoCancellation on the mic,
+     (2) noise floor tracks the recitation level fast while playing, so the
+     trigger sits well ABOVE the Quran and only a nearer/louder human voice
+     crosses it, (3) ducking: the moment his voice crosses, Quran volume
+     drops to 30% so the clip Gemini hears is mostly him, then restores. */
+  const thresh=playing?Math.max(0.02,noise*3.5):Math.max(0.012,noise*3.2);
   if(rms>thresh){
-    if(!speaking){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");}
+    if(!speaking){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");
+      if(playing&&player&&ytReady){window.__ducked=true;try{player.setVolume(Math.max(1,Math.round(curVol*0.3)));}catch(e){}}}
     silenceMs=0;chunks.push.apply(chunks,down);
     if(chunks.length>16000*8){const s=chunks;chunks=[];speaking=false;gemSend(s);}
   }else{
-    noise=noise*0.97+rms*0.03;
+    noise=playing?noise*0.92+rms*0.08:noise*0.97+rms*0.03; // floor follows Quran level
     if(speaking){
       chunks.push.apply(chunks,down);silenceMs+=input.length/inRate*1000;
-      if(silenceMs>650){const s=chunks;chunks=[];speaking=false;silenceMs=0;
+      if(silenceMs>500){const s=chunks;chunks=[];speaking=false;silenceMs=0;
+        if(window.__ducked){window.__ducked=false;applyVolume();}
         if(s.length>16000*0.35)gemSend(s);}
     }else{pre.push.apply(pre,down);if(pre.length>16000*0.4)pre=pre.slice(-6400);}
   }
@@ -831,8 +848,9 @@ function execVoice(t,raw){
  voiceStatus("سمعت: «"+raw+"» — جرّب: شغّل القرآن");
  return false;
 }
-if(localStorage.getItem("tabletVoice")==="1"&&SR){voiceOn=true;voiceUI();
- voiceStatus("دوس 🎤 عشان الصوت يشتغل");} // browsers need a tap before mic
+if(localStorage.getItem("tabletVoice")==="1"){voiceOn=true;voiceUI();voiceStatus("بسمعك… اتكلم معايا");
+ if(CFG.voiceProxy&&!gemFallback)startGemini(); else if(SR)setTimeout(startVoice,600);}
+document.addEventListener("pointerdown",()=>{try{if(gemCtx&&gemCtx.state==="suspended")gemCtx.resume();}catch(e){}}); // browsers need a tap before mic
 
 
 
