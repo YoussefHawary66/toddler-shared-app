@@ -27,7 +27,10 @@ body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:va
 #leftcol>.card{min-height:0;overflow:auto}
 #taskcard{display:flex;flex-direction:column;overflow:hidden}
 #tasks{flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}
-#tasks .pending{margin-top:auto}
+#tasks .pending{margin-top:auto;padding-top:10px}
+.tasksec{font-size:13px;font-weight:800;letter-spacing:.4px;color:var(--teal);padding:8px 4px 2px;text-transform:uppercase}
+.tasksec.pend{color:var(--gold);border-top:1px solid var(--line)}
+.taskempty{color:var(--mut);font-size:14px;padding:4px}
 .card{background:#0a0a0a;border:1px solid var(--line);border-radius:20px;padding:14px 16px;min-height:0;overflow:auto}
 #clockrow{direction:ltr;display:flex;align-items:center;justify-content:flex-end;gap:16px}
 #clock{direction:ltr;text-align:right;font-size:clamp(44px,6.5vw,76px);font-weight:800;line-height:1;letter-spacing:-1px}
@@ -163,7 +166,9 @@ const CFG={
  // cmd jsonb, token text, done boolean default false, created_at timestamptz default now())
  // then set supabaseUrl + publishableKey and open page with #k=YOUR_LONG_SECRET
  supabaseUrl:"https://xuggpqrgjwjgmslyjjqg.supabase.co", publishableKey:"sb_publishable_18dGmi9Tbydh1hyFIE0e8A_SWr0uHjg",
- voiceProxy:"https://tablet-voice.youssefmohamed-ym448.workers.dev/transcribe" // Gemini key hidden as Worker secret
+ voiceProxy:"https://tablet-voice.youssefmohamed-ym448.workers.dev/transcribe", // Gemini key hidden as Worker secret
+ voiceChat:"https://tablet-voice.youssefmohamed-ym448.workers.dev/chat", // Gemini listens, thinks, replies + picks an action
+ voiceTts:"https://tablet-voice.youssefmohamed-ym448.workers.dev/tts" // Gemini voice for the reply
 };
 const $=id=>document.getElementById(id);
 const hashToken=(location.hash.match(/k=([^&]+)/)||[])[1]||"";
@@ -281,7 +286,12 @@ function renderTasks(list){
    return {id:typeof t==="object"?t.id:null,site:typeof t==="object"?t.site:"",done,pending,txt};});
  const row=t=>`<div class="task ${t.done?'done':''}"><span class="ttext">${t.done?'✅':t.pending?'⏳':'▶'} ${esc(t.txt)}${t.site?` <span class="tsite">— ${esc(t.site)}</span>`:""}</span>${!t.done&&t.id?`<button class="doneBtn" onclick="markDone('${t.id}')">✓ اتعمل</button>`:""}</div>`;
  const active=items.filter(t=>!t.done&&!t.pending), pending=items.filter(t=>t.pending), done=items.filter(t=>t.done);
- $("tasks").innerHTML=(active.map(row).join("")+done.map(row).join("")+(pending.length?`<div class="pending">${pending.map(row).join("")}</div>`:""))||'<div class="mut">مفيش مهام 🎉</div>';
+ $("tasks").innerHTML=
+  `<div class="tasksec">▶ Active${active.length?` (${active.length})`:""}</div>`+
+  (active.length?active.map(row).join(""):'<div class="taskempty">مفيش مهام active</div>')+
+  done.map(row).join("")+
+  `<div class="pending"><div class="tasksec pend">⏳ Pending${pending.length?` (${pending.length})`:""}</div>`+
+  (pending.length?pending.map(row).join(""):'<div class="taskempty">مفيش مهام pending</div>')+`</div>`;
 }
 async function loadTasks(){
  if(!token)return;
@@ -617,21 +627,88 @@ function wavB64(samples,rate){
  for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
  return btoa(bin);
 }
-async function gemSend(samples){
- if(gemBusy||!voiceOn)return; gemBusy=true; voiceStatus("سمعتك… بفهم 🎧");
+let chatHistory=[]; try{chatHistory=JSON.parse(sessionStorage.getItem("tabletChat")||"[]");}catch(e){}
+let ttsSpeaking=false, ttsUntil=0;
+function dashContext(){
+ const t=id=>{const el=$(id);return el?el.textContent.trim():"";};
+ return {time:t("clock"),date:t("date"),hijri:t("hijri"),nextPrayer:t("countdown"),
+  weather:(t("weather")+" "+t("wdesc")).trim(),tasks:t("tasks").slice(0,600),
+  playing:!!playing,volume:curVol};
+}
+function runAction(a,v){
+ if(a==="play_quran")playQuran();
+ else if(a==="pause"){if(playing)pauseQuran();}
+ else if(a==="resume"){if(!playing)pauseQuran();}
+ else if(a==="stop")stopQuran();
+ else if(a==="next")nextVideo();
+ else if(a==="volume_up")volumeUp();
+ else if(a==="volume_down")volumeDown();
+ else if(a==="volume_set"&&v!==null&&v!==undefined)setVolume(v);
+ else if(a==="mute")setVolume(0);
+}
+/* Speak Gemini's reply in Gemini's own voice (Worker /tts); fall back to the
+   browser voice. Mic VAD is muted while speaking so it never hears itself,
+   and Quran pauses for the reply then resumes (unless the action changed it). */
+async function speakReply(text,action){
+ if(!text)return;
+ const resumeQuran=playing&&action==="none";
+ if(resumeQuran)pauseQuran();
+ ttsSpeaking=true; voiceStatus("ميوز: «"+text+"»");
+ const done=()=>{ttsSpeaking=false;ttsUntil=Date.now()+700;
+   if(resumeQuran&&!playing)pauseQuran();
+   if(voiceOn)voiceStatus("بسمعك… اتكلم");};
  try{
-  const r=await fetch(CFG.voiceProxy,{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({token,audio:wavB64(samples,16000),mime:"audio/wav"})});
+  const r=await fetch(CFG.voiceTts,{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({token,text})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.audio)throw new Error(j.error||r.status);
+  const bin=atob(j.audio),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  const ctx=gemCtx||new (window.AudioContext||window.webkitAudioContext)();
+  let buf;
+  if(bytes[0]===0x52&&bytes[1]===0x49){ // RIFF/WAV
+    buf=await ctx.decodeAudioData(bytes.buffer.slice(0));
+  }else{ // raw 16-bit PCM, rate from mime (default 24000)
+    const rate=parseInt((String(j.mime).match(/rate=(\d+)/)||[])[1]||"24000",10);
+    const n=Math.floor(bytes.length/2); buf=ctx.createBuffer(1,n,rate);
+    const ch=buf.getChannelData(0),dv=new DataView(bytes.buffer);
+    for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
+  }
+  const src=ctx.createBufferSource(); src.buffer=buf; src.connect(ctx.destination);
+  src.onended=done; src.start();
+ }catch(e){ // browser voice fallback
+  try{
+   const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=.95;
+   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("ar")); if(v)u.voice=v;
+   u.onend=done; u.onerror=done; speechSynthesis.speak(u);
+   setTimeout(()=>{if(ttsSpeaking)done();},15000);
+  }catch(_){done();}
+ }
+}
+async function gemSend(samples){
+ if(gemBusy||!voiceOn)return; gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
+ try{
+  const r=await fetch(CFG.voiceChat,{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({token,audio:wavB64(samples,16000),mime:"audio/wav",
+     history:chatHistory.slice(-8),context:dashContext()})});
   const j=await r.json().catch(()=>({}));
   if(r.status===503){ // key not set yet on the worker
     voiceStatus("Gemini لسه مش متفعل — بصوت المتصفح");
     stopGemini(); gemFallback=true; if(SR)setTimeout(startVoice,400);
-    return;
+    gemBusy=false; return;
   }
   if(!r.ok)throw new Error(j.error||r.status);
-  const text=(j.text||"").trim();
-  if(text){voiceStatus("سمعت: «"+text+"»"); if(!handleVoice(text))voiceStatus("سمعت: «"+text+"» — مش أمر معروف");}
-  else voiceStatus("بسمعك… قول الأمر");
+  const heard=(j.heard||"").trim(), reply=(j.reply||"").trim(), action=j.action||"none";
+  if(heard){voiceStatus("سمعت: «"+heard+"»");
+    chatHistory.push({role:"user",text:heard});
+    if(reply)chatHistory.push({role:"model",text:reply});
+    chatHistory=chatHistory.slice(-12);
+    try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
+  }
+  if(action!=="none")runAction(action,j.value);
+  if(reply)await speakReply(reply,action);
+  else if(heard)voiceStatus("بسمعك… اتكلم");
+  else voiceStatus("بسمعك… اتكلم");
  }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");}
  gemBusy=false;
 }
@@ -646,14 +723,14 @@ async function startGemini(){
  const inRate=gemCtx.sampleRate,ratio=inRate/16000;
  let chunks=[],pre=[],speaking=false,silenceMs=0,noise=0.004;
  gemProc.onaudioprocess=e=>{
-  if(!voiceOn)return;
+  if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];return;}
   const input=e.inputBuffer.getChannelData(0);
   let sum=0;for(let i=0;i<input.length;i++)sum+=input[i]*input[i];
   const rms=Math.sqrt(sum/input.length);
   const down=[];for(let i=0;i<input.length;i+=ratio)down.push(input[Math.floor(i)]);
   const thresh=Math.max(0.012,noise*3.2)*(playing?1.8:1); // Quran playing: demand louder voice
   if(rms>thresh){
-    if(!speaking){speaking=true;chunks=pre.slice();voiceStatus("سمعتك، بتكلم…");}
+    if(!speaking){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");}
     silenceMs=0;chunks.push.apply(chunks,down);
     if(chunks.length>16000*8){const s=chunks;chunks=[];speaking=false;gemSend(s);}
   }else{
@@ -666,7 +743,7 @@ async function startGemini(){
   }
  };
  src.connect(gemProc);gemProc.connect(gemCtx.destination);
- voiceErr=false;voiceUI();voiceStatus("بسمعك بـ Gemini… قول الأمر");
+ voiceErr=false;voiceUI();voiceStatus("بسمعك… اتكلم معايا");
 }
 function stopGemini(){
  try{if(gemProc)gemProc.disconnect();}catch(e){}
@@ -715,7 +792,7 @@ function startVoice(){
  recog=new SR(); recog.lang="ar-EG"; recog.continuous=true; recog.interimResults=true; recog.maxAlternatives=3;
  recog.onstart=()=>{recogLive=true;voiceErr=false;window.__srFails=0;voiceUI();
    voiceStatus(wakeRequired?"بسمعك… يا ميوز + الأمر":"بسمعك… قول الأمر");};
- recog.onspeechstart=()=>voiceStatus("سمعتك، بتكلم…");
+ recog.onspeechstart=()=>voiceStatus("سمعتك…");
  recog.onresult=e=>{
    for(let i=e.resultIndex;i<e.results.length;i++){
      const alts=[...e.results[i]].map(a=>a.transcript);
