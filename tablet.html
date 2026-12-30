@@ -184,7 +184,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 async function installApp(){if(!deferredInstall){toast("من قايمة المتصفح ⋮ اختار: تثبيت التطبيق / Install app");return;}deferredInstall.prompt();try{await deferredInstall.userChoice;}catch(e){}deferredInstall=null;$("installBtn").style.display="none";}
 if("serviceWorker" in navigator)window.addEventListener("load",()=>{navigator.serviceWorker.register("./tablet-sw.js",{scope:"./tablet.html"}).catch(()=>{});});
 let prayers={}, player=null, ytReady=false, playing=false;
-let wantPlay=false, lastEndedAt=0, mutedFallback=false; // muted autoplay awaiting one real tap for sound // auto-next shuffle on ENDED (not after stop)
+let wantPlay=false, lastEndedAt=0, playRequestedAt=0; // play = WITH SOUND always (Youssef 2026-12-30: "lma 22olk sh8al tsh8lo b sot") — never muted autoplay // auto-next shuffle on ENDED (not after stop)
 let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80; curVol=Math.max(0,Math.min(100,curVol));
 
 /* ===== Clock / dates ===== */
@@ -402,8 +402,8 @@ const tag=document.createElement("script"); tag.src="https://www.youtube.com/ifr
 function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
-  events:{onReady:()=>{ytReady=true; fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0&&!mutedFallback){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+  events:{onReady:()=>{ytReady=true; try{const f=player.getIframe&&player.getIframe(); if(f)f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");}catch(_){} fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
+          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();player.setVolume(curVol);}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
               /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
@@ -495,7 +495,7 @@ setInterval(()=>{
  }catch(e){}
 },2000);
 function playYoutube(){
- wantPlay=true;
+ wantPlay=true; playRequestedAt=Date.now();
  mode="youtube";
  $("quran").classList.add("on"); fitPlayer(); setTimeout(fitPlayer,300); $("mp3view").classList.remove("on"); $("player").style.display="block";
  $("audio").pause();
@@ -523,7 +523,7 @@ let ensureTimers=[];
 // Real tap = user activation: unmute/resume Quran with sound if it was
 // started by voice/remote and the browser kept it silent or cued.
 document.addEventListener("pointerdown",()=>{
- mutedFallback=false; // real tap = sound allowed now
+ // real tap = user activation: sound allowed now, unmute + play at curVol
  if(!wantPlay||mode!=="youtube"||!player||!ytReady||window.__adhanPlaying)return;
  try{
   if(curVol>0&&player.unMute)player.unMute();
@@ -533,36 +533,26 @@ document.addEventListener("pointerdown",()=>{
  }catch(e){}
 },true);
 function ensurePlaying(){
- /* Voice-triggered play bug 2026-12-30: video opened but did not play.
-    Causes: (1) Gemini TTS reply steals Android audio focus and pauses YT,
-    (2) autoplay-with-sound can leave the player CUED. Alexa-style fix:
-    keep asking the player to play until it reports PLAYING/BUFFERING,
-    and if still cued after ~2.5s, muted-autoplay then unmute. */
+ /* Play WITH SOUND, always (Youssef 2026-12-30). The old muted-autoplay
+    fallback (mute after 6s, then refuse every programmatic unmute until a
+    tap) is REMOVED: that is exactly why "sh8l" gave him a silent video.
+    Now: unMute + setVolume(curVol) before every playVideo(), retry for
+    ~25s (playlist load can be slow; playerState -1 at 6s was treated as
+    "autoplay blocked" too early), and if the player reports PLAYING but
+    muted, unmute it — never accept muted as success. */
+ playRequestedAt=Date.now();
  ensureTimers.forEach(clearTimeout); ensureTimers=[];
- [350,1000,2000,3500,6000].forEach((ms,i)=>{
+ [350,1000,2000,3500,6000,9000,13000,18000,25000].forEach(ms=>{
   ensureTimers.push(setTimeout(()=>{
-   if(!wantPlay||mode!=="youtube"||!player||!ytReady)return;
+   if(!wantPlay||mode!=="youtube"||!player||!ytReady||window.__adhanPlaying)return;
    try{
     const st=player.getPlayerState();
-    if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);applyVolume();return;}
-    if(st===YT.PlayerState.BUFFERING){applyVolume();return;}
-    /* Sound first at curVol. Only if autoplay-with-sound is still blocked
-       after ~6s (fresh reload, no tap yet — verified via _state reporting
-       2026-12-30: playerState stayed -1) fall back to muted autoplay so the
-       video at least plays, and ask for one tap for sound. NEVER unmute
-       programmatically after that (Brave pauses it / stays silent);
-       the pointerdown handler unmutes on a real tap. */
-    if(ms>=6000&&curVol>0){
-      mutedFallback=true;
-      try{player.mute();}catch(_){}
-      player.playVideo();
-      toast("▶ شغال من غير صوت — دوس أي حتة عشان الصوت");
-      reportState(true);
-      return;
-    }
+    const muted=player.isMuted?player.isMuted():false;
+    if(st===YT.PlayerState.PLAYING&&!(curVol>0&&muted)){playing=true;setPlayingUI(true,false);applyVolume();reportState(true);return;}
     if(curVol>0&&player.unMute)player.unMute();
     if(player.setVolume)player.setVolume(curVol);
-    player.playVideo();
+    if(st!==YT.PlayerState.BUFFERING)player.playVideo();
+    reportState(true);
    }catch(e){}
   },ms));
  });
@@ -604,7 +594,7 @@ function nextVideo(){ wantPlay=true; saveLast(); // shuffle-next (Youssef: ال�
  }catch(e){try{player.nextVideo();}catch(_){}}
  setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
 }
-function stopQuran(){ wantPlay=false; mutedFallback=false; ensureTimers.forEach(clearTimeout); saveLast();
+function stopQuran(){ wantPlay=false; ensureTimers.forEach(clearTimeout); saveLast();
  if(player)player.pauseVideo();
  $("audio").pause();
  playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
@@ -631,7 +621,7 @@ function applyVolume(){
  //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
   try{
-   if(curVol>0&&!mutedFallback&&player.unMute)player.unMute();
+   if(curVol>0&&player.unMute)player.unMute(); // play = with sound, never leave it muted
    if(curVol===0&&player.mute)player.mute();
    player.setVolume(curVol);
   }catch(e){}
@@ -656,11 +646,22 @@ function setVolume(v,quiet){
 }
 // Enforcer: if YouTube/the device drifted from curVol while playing, put it back.
 setInterval(()=>{
- if(!playing||!player||!ytReady)return;
+ if(!player||!ytReady||window.__adhanPlaying)return;
  try{
   const actual=player.getVolume?Math.round(player.getVolume()):curVol;
   const muted=player.isMuted?player.isMuted():false;
-  if(Math.abs(actual-curVol)>2||(curVol>0&&muted&&!mutedFallback)||(curVol===0&&!muted))applyVolume();
+  const st=player.getPlayerState?player.getPlayerState():null;
+  /* Sound watchdog: wantPlay + muted at curVol>0 is NEVER an acceptable
+     steady state. Unmute at once; if unmuting made Brave pause it, play
+     again unmuted (within 90s of the play request, so a deliberate native
+     pause later is not fought). */
+  if(wantPlay&&mode==="youtube"&&curVol>0&&muted){
+    try{player.unMute();player.setVolume(curVol);}catch(_){}
+    if(st!==1&&st!==3&&Date.now()-playRequestedAt<90000){try{player.playVideo();}catch(_){}}
+    reportState(true); return;
+  }
+  if(!playing)return;
+  if(Math.abs(actual-curVol)>2||(curVol===0&&!muted))applyVolume();
  }catch(e){}
 },2000);
 function volumeUp(){setVolume(curVol+1);} function volumeDown(){setVolume(curVol-1);}
@@ -739,7 +740,8 @@ async function reportState(force){
    t=Math.round((player.getCurrentTime?player.getCurrentTime():0)*10)/10; dur=Math.round(player.getDuration?player.getDuration():0);
    muted=player.isMuted?player.isMuted():null; vol=player.getVolume?player.getVolume():null;
    quality=player.getPlaybackQuality?player.getPlaybackQuality():""; } }catch(e){}
- const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,quality,adhan:!!window.__adhanPlaying};
+ const ua=navigator.userActivation?{hasBeenActive:navigator.userActivation.hasBeenActive,isActive:navigator.userActivation.isActive}:null;
+ const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,quality,adhan:!!window.__adhanPlaying,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
