@@ -43,6 +43,8 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 .prayer-rest{display:flex;flex-wrap:wrap;gap:6px;padding-top:8px}
 .pchip{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:clamp(13px,1.5vw,17px);color:var(--mut)}
 .pchip b{color:var(--txt);direction:ltr;display:inline-block}
+#iqamah{display:none;margin-top:10px;text-align:center;background:rgba(245,197,66,.12);border:1px solid rgba(245,197,66,.45);color:var(--gold);border-radius:999px;padding:6px 14px;font-size:clamp(16px,2vw,23px);font-weight:800}
+#iqamah b{direction:ltr;display:inline-block;font-variant-numeric:tabular-nums}
 .row{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line);font-size:clamp(16px,2vw,22px)}
 .row.next{color:var(--teal);font-weight:800}
 #countdown{font-size:clamp(16px,2vw,23px);font-weight:800}
@@ -147,7 +149,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
     <div id="quran"><div id="player"></div><div id="mp3view"><div id="surahName">القرآن الكريم</div><div id="reciterName"></div><div id="mp3note">تلاوة من غير إعلانات 🎧</div></div><audio id="audio"></audio><div id="qoverlay"></div><div id="qBadge">144p</div></div>
   </section>
   <section id="leftcol">
-    <div class="card" style="padding:12px 16px"><div style="display:flex;justify-content:flex-end;margin-bottom:2px"><button id="adhanBtn" class="ghost" style="font-size:12px;padding:4px 10px;border-radius:999px" onclick="toggleAdhan()"></button></div><div id="prayers"></div><audio id="adhanAudio" preload="auto" src="https://cdn.aladhan.com/audio/adhans/a9.mp3"></audio></div>
+    <div class="card" style="padding:12px 16px"><div style="display:flex;justify-content:flex-end;margin-bottom:2px"><button id="adhanBtn" class="ghost" style="font-size:12px;padding:4px 10px;border-radius:999px" onclick="toggleAdhan()"></button></div><div id="prayers"></div><div id="iqamah"></div><audio id="adhanAudio" preload="auto" src="https://cdn.aladhan.com/audio/adhans/a9.mp3"></audio></div>
     <div class="card" id="taskcard"><h2>مهام النهاردة</h2><div id="tasks"></div></div>
   </section>
 </main>
@@ -239,13 +241,18 @@ function nextPrayer(now){
  }
  return null;
 }
+function fmt12(t){ // "17:04" -> "5:04 م" (Youssef: 12hr, not 24)
+ const[h,m]=String(t).split(":").map(Number);
+ if(isNaN(h)||isNaN(m))return t;
+ return `${h%12||12}:${String(m).padStart(2,"0")} ${h<12?"ص":"م"}`;
+}
 function renderPrayers(){
  const nxt=nextPrayer(new Date());
  const keys=Object.keys(NAMES).filter(k=>prayers[k]);
  if(!keys.length){$("prayers").innerHTML="";return;}
- const hero=nxt?`<div class="prayer-hero"><span class="pname">🕌 ${NAMES[nxt.key]}</span><span class="ptime">${prayers[nxt.key]}</span></div>`:"";
+ const hero=nxt?`<div class="prayer-hero"><span class="pname">🕌 ${NAMES[nxt.key]}</span><span class="ptime">${fmt12(prayers[nxt.key])}</span></div>`:"";
  const rest=keys.filter(k=>!nxt||k!==nxt.key)
-  .map(k=>`<span class="pchip">${NAMES[k]} <b>${prayers[k]}</b></span>`).join("");
+  .map(k=>`<span class="pchip">${NAMES[k]} <b>${fmt12(prayers[k])}</b></span>`).join("");
  $("prayers").innerHTML=hero+`<div class="prayer-rest">${rest}</div>`; adhanUI();
 }
 /* Full adhan at prayer time (Youssef 2026-12-30): option toggle in the
@@ -292,7 +299,36 @@ function checkAdhan(now){
   }
  }
 }
+/* Iqamah countdown after adhan (Youssef 2026-12-30): minutes after the
+   prayer time, per prayer. Shows mm:ss in the prayer card until iqamah,
+   then "حان وقت الإقامة" for a minute. */
+const IQAMAH_MIN={Fajr:15,Dhuhr:15,Asr:15,Maghrib:5,Isha:20}; // Youssef: all 15, Maghrib 5, Isha 20
+let iqamahAnnounced="";
+function updateIqamah(now){
+ const el=$("iqamah"); if(!el)return;
+ let html="";
+ for(const k of Object.keys(IQAMAH_MIN)){
+  if(!prayers[k])continue;
+  const[h,m]=prayers[k].split(":").map(Number);
+  const t=new Date(now); t.setHours(h,m,0,0);
+  const iq=new Date(t.getTime()+IQAMAH_MIN[k]*6e4);
+  if(now>=t&&now<iq){
+   const s=Math.ceil((iq-now)/1e3);
+   html=`🕌 إقامة ${NAMES[k]} بعد <b>${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}</b>`;
+   break;
+  }
+  if(now>=iq&&now-iq<6e4){
+   html=`🕌 حان وقت إقامة ${NAMES[k]}`;
+   const id=k+now.toDateString();
+   if(iqamahAnnounced!==id){iqamahAnnounced=id;toast(html);announce(html.replace("🕌 ",""));}
+   break;
+  }
+ }
+ if(el.innerHTML!==html)el.innerHTML=html;
+ el.style.display=html?"block":"none";
+}
 function updateCountdown(now){
+ updateIqamah(now);
  const nxt=nextPrayer(now); if(!nxt){setText("countdown","");return;}
  const diff=nxt.at-now, h=Math.floor(diff/36e5), m=Math.floor(diff%36e5/6e4), s=Math.floor(diff%6e4/1e3);
  setText("countdown",`${NAMES[nxt.key]} بعد ${h?h+" ساعة و":""}${m} دقيقة`);
