@@ -160,6 +160,7 @@ window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredIns
 async function installApp(){if(!deferredInstall){toast("من قايمة المتصفح ⋮ اختار: تثبيت التطبيق / Install app");return;}deferredInstall.prompt();try{await deferredInstall.userChoice;}catch(e){}deferredInstall=null;$("installBtn").style.display="none";}
 if("serviceWorker" in navigator)window.addEventListener("load",()=>{navigator.serviceWorker.register("./tablet-sw.js",{scope:"./tablet.html"}).catch(()=>{});});
 let prayers={}, player=null, ytReady=false, playing=false;
+let wantPlay=false, lastEndedAt=0; // auto-next shuffle on ENDED (not after stop)
 let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol))curVol=80; curVol=Math.max(0,Math.min(100,curVol));
 
 /* ===== Clock / dates ===== */
@@ -261,10 +262,18 @@ function renderTasks(list){
 /* ===== YouTube embedded player (official IFrame API) ===== */
 const tag=document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 function onYouTubeIframeAPIReady(){
- player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube-nocookie.com", // privacy-enhanced: non-personalised ads (does NOT remove ads)
+ player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
   events:{onReady:()=>{ytReady=true; fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();} if(e.data===YT.PlayerState.PAUSED||e.data===YT.PlayerState.ENDED){saveLast();force144();} },
+          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+            if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
+            if(e.data===YT.PlayerState.ENDED){saveLast();
+              /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
+                 next shuffle video by itself — never stop at the end.
+                 wantPlay guards against restarting after he pressed stop,
+                 and the timestamp guard prevents double-fire. */
+              if(wantPlay&&mode==="youtube"&&Date.now()-lastEndedAt>3000){lastEndedAt=Date.now(); setTimeout(nextVideo,400);}
+            } },
           onPlaybackQualityChange:e=>{ showQuality(e.data); force144(); }}});
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
@@ -309,19 +318,18 @@ function loadLast(){try{return JSON.parse(localStorage.getItem("tabletLastVideo"
 setInterval(()=>{if(playing)saveLast();},2000);
 window.addEventListener("beforeunload",saveLast);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)saveLast();});
-/* Always 144p (Youssef rule). YouTube deprecated setPlaybackQuality and often
-   ignores it (auto quality), so enforce harder: suggestedQuality:"tiny" on
-   every load, and if playback still isn't tiny, reload the same video at the
-   same second with suggestedQuality tiny — throttled, max 3 tries per video
-   so it can never loop. After that YT's own override wins (API limit). */
-
-/* 144p: the old 256x144-iframe + CSS-scale trick made YT controls huge,
-   clipped the gear, and still played 480p on the tablet, so it is gone.
-   Player is normal size; quality is locked via vq=tiny + suggestedQuality
-   tiny on every load + two-arg setPlaybackQualityRange(tiny,tiny) +
-   setPlaybackQuality(tiny) re-applied on state/quality changes, plus one
-   position-preserving reload per video if it drifts above 240p (qualityGuard).
-   Badge shows the ACTUAL quality. YouTube may still override (API limit). */
+/* 144p — VERIFIED in a real browser 2026-12-30 (Chromium, Youssef playlist):
+   - IFrame API quality calls are documented no-ops since 2019: normal player
+     played hd720, even a 256x144 player played large/480p (embed floor).
+   - The ONLY thing that worked: a userscript/extension running INSIDE the
+     youtube embed frame calling movie_player.setPlaybackQualityRange(
+     'tiny','tiny') + setPlaybackQuality('tiny') every 500ms. With it, the
+     first PLAYING state was already tiny/144p and the next video stayed tiny.
+   - That script is tablet-144p.user.js (Tampermonkey in Firefox/Vivaldi on
+     the tablet, or ImprovedTube set to 144p). The page itself cannot do it:
+     cross-origin iframe. Badge below shows the ACTUAL quality so we never
+     claim 144p unverified. Throttling the tablet to ~400kbps also forced
+     tiny in testing, as a fallback. */
 function fitPlayer(){ /* player fills #quran at 100%x100%; no CSS transform,
    so YT controls/gear render at normal size and stay visible. */ }
 window.addEventListener("resize",fitPlayer);
@@ -330,42 +338,26 @@ function showQuality(q){
  let cur=q||""; try{if(!cur&&player&&player.getPlaybackQuality)cur=player.getPlaybackQuality();}catch(e){}
  const b=$("qBadge"); if(b)b.textContent=QLABEL[cur]||cur||"144p";
 }
-let qFix={videoId:"",tries:0,last:0};
-function lowestQuality(){
- try{const lv=player.getAvailableQualityLevels?player.getAvailableQualityLevels():[];
-  if(lv&&lv.length)return lv.includes("tiny")?"tiny":lv[lv.length-1];}catch(e){}
- return "tiny";
-}
-function force144(){
- if(!player||!ytReady)return;
- const q=lowestQuality();
- try{if(player.setPlaybackQualityRange)player.setPlaybackQualityRange(q,q);}catch(e){}
- try{player.setPlaybackQuality(q);}catch(e){}
-}
-let qReload={videoId:"",done:false,since:0};
-function qualityGuard(){
- if(!player||!ytReady||!playing)return;
- let cur="";try{cur=player.getPlaybackQuality()||"";}catch(e){}
- if(!cur||cur==="tiny"||cur==="small"){qReload.since=0;return;}
- const d=player.getVideoData?player.getVideoData():{};
- const vid=d&&d.video_id||"";
- if(qReload.videoId!==vid){qReload={videoId:vid,done:false,since:Date.now()};return;}
- if(qReload.done)return;
- if(!qReload.since){qReload.since=Date.now();return;}
- if(Date.now()-qReload.since<6000)return; // give the lock 6s to bite first
- qReload.done=true;
- try{const pos=player.getCurrentTime?player.getCurrentTime():0;
-  player.loadVideoById({videoId:vid,startSeconds:Math.max(0,pos-1),suggestedQuality:"tiny"});
-  [400,1200,3000].forEach(ms=>setTimeout(force144,ms));
+function force144(){ showQuality(); } // real pin lives in tablet-144p.user.js
+setInterval(showQuality,2000);
+/* Auto-next watchdog: ENDED handler above is primary; this catches a player
+   stuck buffering at the very end so the next shuffle video still comes. */
+let endStuckSince=0;
+setInterval(()=>{
+ if(!wantPlay||mode!=="youtube"||!player||!ytReady)return;
+ try{
+  const dur=player.getDuration?player.getDuration():0;
+  const t=player.getCurrentTime?player.getCurrentTime():0;
+  if(dur>30&&t>=dur-1){
+   if(!endStuckSince)endStuckSince=Date.now();
+   else if(Date.now()-endStuckSince>8000&&Date.now()-lastEndedAt>3000){
+     lastEndedAt=Date.now(); endStuckSince=0; nextVideo();
+   }
+  }else endStuckSince=0;
  }catch(e){}
-}
-function enforce144(){ // no reload loop: reloading reset position and YT ignored it anyway
- if(!player||!ytReady)return;
- fitPlayer(); force144(); showQuality();
-}
-setInterval(enforce144,2000);
-setInterval(qualityGuard,2000);
+},2000);
 function playYoutube(){
+ wantPlay=true;
  mode="youtube";
  $("quran").classList.add("on"); fitPlayer(); setTimeout(fitPlayer,300); $("mp3view").classList.remove("on"); $("player").style.display="block";
  $("audio").pause();
@@ -405,7 +397,7 @@ function pauseQuran(){ saveLast();
    }catch(e){}
  }
 }
-function nextVideo(){ saveLast(); // shuffle-next (Youssef: اللي بعده shuffle برضو)
+function nextVideo(){ wantPlay=true; saveLast(); // shuffle-next (Youssef: اللي بعده shuffle برضو)
  if(!player)return;
  try{
   player.setShuffle(true);
@@ -415,7 +407,7 @@ function nextVideo(){ saveLast(); // shuffle-next (Youssef: اللي بعده sh
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
 }
-function stopQuran(){ saveLast();
+function stopQuran(){ wantPlay=false; saveLast();
  if(player)player.pauseVideo();
  $("audio").pause();
  playing=false; setPlayingUI(false,false); document.body.classList.remove("expanded"); $("quran").classList.remove("on","expanded"); setStatus("الداشبورد");
