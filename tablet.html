@@ -128,7 +128,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -693,6 +693,21 @@ async function speakReply(text,action){
  }catch(e){done();}
 }
 let gemPending=null; window.__followUpUntil=0; window.__gateBoostUntil=0; let lastVolAction={v:null,at:0};
+/* NO WAKE WORD (2026-12-30, Alexa method failed for Youssef: gate too high +
+   wake phrase clipped by VAD then rejected in cloud). Alternative that fits
+   a single tablet mic: just talk — Gemini itself ignores recitation — OR
+   double-clap, OR tap the mic. Clap/tap/follow-up = verified intent, only
+   THEN duck the Quran (ducking on raw sound caused 30<->10 oscillation). */
+window.__talkUntil=0;
+function duckQuran(on){
+ if(on){ if(playing&&curVol>0&&player&&ytReady){window.__ducked=true;
+   try{player.setVolume(Math.max(2,Math.round(curVol*0.3)));}catch(e){}} }
+ else if(window.__ducked){window.__ducked=false;applyVolume();}
+}
+function openTalkWindow(ms,msg){
+ window.__talkUntil=Date.now()+ms; window.__gateBoostUntil=0;
+ duckQuran(true); if(msg)voiceStatus(msg);
+}
 async function gemSend(samples){
  if(!voiceOn)return;
  const wasPlaying=!!playing, wasFollowUp=Date.now()<window.__followUpUntil;
@@ -717,13 +732,10 @@ async function gemSend(samples){
      follow-up right after a reply) is acted on. Anything else is treated
      as recitation: discarded silently and the local gate is raised so the
      same recitation level does not retrigger. */
-  const wakeHeard=/(يا\s*)?(ميوز|ميوس|موز|اليكسا|alexa|muse)/i.test(heard);
-  if(wasPlaying&&!wasFollowUp&&heard&&!wakeHeard){
-    window.__gateBoostUntil=Date.now()+20000;
-    voiceStatus("بسمعك… والقرآن شغال قول: يا ميوز الأول");
-    return;
-  }
-  if(wasPlaying&&!heard){window.__gateBoostUntil=Date.now()+20000;voiceStatus("بسمعك… اتكلم");return;}
+  /* No wake word: Gemini already returns empty heard/reply for pure
+     recitation (worker prompt). Empty = background: mild, short gate
+     raise only — the old 1.9x/20s punishment locked Youssef out. */
+  if(!heard&&!reply){window.__gateBoostUntil=Date.now()+6000;voiceStatus("بسمعك… اتكلم على طول");return;}
   if(action==="volume_set"&&j.value===lastVolAction.v&&Date.now()-lastVolAction.at<10000){action="none";reply="";}
   if(action==="volume_set")lastVolAction={v:j.value,at:Date.now()};
   if(heard){voiceStatus("سمعت: «"+heard+"»");
@@ -733,10 +745,10 @@ async function gemSend(samples){
     try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
   }
   if(action!=="none")runAction(action,j.value);
-  window.__followUpUntil=Date.now()+8000; // Alexa Follow Up Mode: next words need no wake phrase
+  window.__followUpUntil=Date.now()+10000; openTalkWindow(10000); // follow-up: keep listening, Quran ducked
   if(reply)speakReply(reply,action); // not awaited: listening resumes at once (mic muted only while speaking)
   else voiceStatus("بسمعك… اتكلم");
- }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");}
+ }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");duckQuran(false);}
  finally{
   gemBusy=false;
   if(gemPending&&voiceOn){const s2=gemPending;gemPending=null;gemSend(s2);}
@@ -744,7 +756,7 @@ async function gemSend(samples){
 }
 async function startGemini(){
  try{
-  gemStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,channelCount:1}}); // Alexa chain: AEC subtracts the tablet speaker (Quran), noise suppression cleans, AGC OFF so it does not amplify the recitation up to voice level
+  gemStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}); // Alexa chain: AEC subtracts the tablet speaker (Quran), noise suppression cleans, AGC OFF so it does not amplify the recitation up to voice level
  }catch(e){voiceOn=false;voiceErr=true;localStorage.setItem("tabletVoice","0");voiceUI();
   voiceStatus("المايك مقفول — اسمح له من إعدادات التطبيق");toast("🎤 المايك مقفول — اسمح للمايك وبعدين دوس 🎤 تاني");return;}
  gemCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -756,8 +768,19 @@ async function startGemini(){
  gemProc.onaudioprocess=e=>{
   if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];above=0;return;}
   const input=e.inputBuffer.getChannelData(0);
-  let sum=0;for(let i=0;i<input.length;i++)sum+=input[i]*input[i];
+  let sum=0,peak=0;for(let i=0;i<input.length;i++){sum+=input[i]*input[i];const a=Math.abs(input[i]);if(a>peak)peak=a;}
   const rms=Math.sqrt(sum/input.length);
+  /* Double-clap wake: a clap is a sharp transient (high crest factor);
+     recitation peaks are smooth (crest ~3-4). Two claps 200-1000ms apart
+     open a talk window — distinct from Quran, zero tokens until then. */
+  const nowMs=Date.now();
+  if(peak>0.45&&rms>0.02&&peak>rms*6&&nowMs-(window.__lastClapAt||0)>180){
+    if(nowMs-(window.__lastClapAt||0)<1000&&voiceOn){window.__lastClapAt=0;
+      speaking=false;chunks=[];pre=[];above=0;
+      openTalkWindow(12000,"سمعت التصقيف 👏 اتكلم دلوقتي");return;}
+    window.__lastClapAt=nowMs;
+  }
+  if(window.__ducked&&nowMs>window.__talkUntil&&!speaking)duckQuran(false);
   const down=[];for(let i=0;i<input.length;i+=ratio)down.push(input[Math.floor(i)]);
   /* How Alexa separates music from speech, applied here as far as a tablet
      browser allows (no mic array = no beamforming; that part is hardware):
@@ -772,26 +795,30 @@ async function startGemini(){
         oscillate 30% -> 10% -> 30% (duck = 30% of 30).
      4) Cloud verification in gemSend: while Quran plays, a clip without the
         wake phrase is discarded and the gate is raised (learned rejection). */
-  const followUp=Date.now()<window.__followUpUntil;
-  const boost=Date.now()<window.__gateBoostUntil?1.9:1;
-  const thresh=(playing&&!followUp?Math.max(0.03,noise*3.2):Math.max(0.012,noise*3.2))*boost;
+  const talk=Date.now()<window.__talkUntil||Date.now()<window.__followUpUntil;
+  const boost=Date.now()<window.__gateBoostUntil?1.25:1;
+  /* Capped, reachable threshold: old max(0.03,noise*3.2)*1.9 with AGC off
+     meant a normal voice across the room never opened the gate. */
+  const thresh=(talk?Math.max(0.007,noise*0.9) // Quran ducked in talk window, floor is stale-high
+    :playing?Math.min(0.035,Math.max(0.016,noise*2.0))
+    :Math.min(0.03,Math.max(0.01,noise*2.2)))*boost;
   if(rms>thresh){
     above++;
-    if(!speaking&&above>=3){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");} // ~255ms sustained, not a recitation peak
+    if(!speaking&&above>=2){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");} // ~255ms sustained, not a recitation peak
     if(speaking){silenceMs=0;chunks.push.apply(chunks,down);
       if(chunks.length>16000*8){const s2=chunks;chunks=[];speaking=false;above=0;gemSend(s2);}}
   }else{
     above=0;
-    noise=playing?noise*0.90+rms*0.10:noise*0.97+rms*0.03; // floor tracks recitation level fast
+    noise=Math.min(0.03,playing?noise*0.96+rms*0.04:noise*0.97+rms*0.03); // slow floor, capped
     if(speaking){
       chunks.push.apply(chunks,down);silenceMs+=input.length/inRate*1000;
       if(silenceMs>500){const s2=chunks;chunks=[];speaking=false;silenceMs=0;
         if(s2.length>16000*0.35)gemSend(s2);}
-    }else{pre.push.apply(pre,down);if(pre.length>16000*0.4)pre=pre.slice(-6400);}
+    }else{pre.push.apply(pre,down);if(pre.length>16000*0.9)pre=pre.slice(-14400);} // 0.9s pre-roll: first word never clipped
   }
  };
  src.connect(gemProc);gemProc.connect(gemCtx.destination);
- voiceErr=false;voiceUI();voiceStatus("بسمعك… اتكلم معايا");
+ voiceErr=false;voiceUI();voiceStatus("بسمعك… اتكلم على طول، أو صقّف مرتين 👏");
 }
 function stopGemini(){
  try{if(gemProc)gemProc.disconnect();}catch(e){}
@@ -821,13 +848,15 @@ async function toggleVoice(){
    setTimeout(startVoice,350);
  } else { clearTimeout(voiceRestart); if(recog)try{recog.abort();}catch(e){} recogLive=false; voiceUI(); }
 }
-/* tap = on/off, long-press = toggle wake-word requirement */
+/* tap = talk now (verified intent: duck Quran, sensitive gate 12s),
+   long-press = listening on/off. No wake word anywhere. */
 (function(){const b=$("voiceBtn");let timer=null,long=false;
  b.addEventListener("pointerdown",()=>{long=false;timer=setTimeout(()=>{long=true;
-   wakeRequired=!wakeRequired;localStorage.setItem("tabletWake",wakeRequired?"1":"0");
-   voiceStatus(wakeRequired?"كلمة التنبيه: شغالة (يا ميوز)":"من غير كلمة تنبيه — قول الأمر على طول");
-   toast(wakeRequired?"🎤 لازم تقول: يا ميوز الأول":"🎤 من غير يا ميوز، قول الأمر على طول");},650);});
- b.addEventListener("pointerup",()=>{clearTimeout(timer);if(!long)toggleVoice();});
+   toggleVoice();},650);});
+ b.addEventListener("pointerup",()=>{clearTimeout(timer);if(long)return;
+   if(!voiceOn){toggleVoice();setTimeout(()=>openTalkWindow(12000,"اتكلم دلوقتي 🎤"),600);}
+   else{try{if(gemCtx&&gemCtx.state==="suspended")gemCtx.resume();}catch(e){}
+     openTalkWindow(12000,"اتكلم دلوقتي 🎤");}});
  b.addEventListener("pointerleave",()=>clearTimeout(timer));
 })();
 const VOICE_ERRORS={"not-allowed":"المايك مقفول — اسمح له من إعدادات التطبيق",
