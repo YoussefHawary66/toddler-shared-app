@@ -167,8 +167,7 @@ const CFG={
  // then set supabaseUrl + publishableKey and open page with #k=YOUR_LONG_SECRET
  supabaseUrl:"https://xuggpqrgjwjgmslyjjqg.supabase.co", publishableKey:"sb_publishable_18dGmi9Tbydh1hyFIE0e8A_SWr0uHjg",
  voiceProxy:"https://tablet-voice.youssefmohamed-ym448.workers.dev/transcribe", // Gemini key hidden as Worker secret
- voiceChat:"https://tablet-voice.youssefmohamed-ym448.workers.dev/chat", // Gemini listens, thinks, replies + picks an action
- voiceTts:"https://tablet-voice.youssefmohamed-ym448.workers.dev/tts" // Gemini voice for the reply
+ voiceChat:"https://tablet-voice.youssefmohamed-ym448.workers.dev/chat" // ONE Gemini call: audio in -> reply + action out, spoken locally at once
 };
 const $=id=>document.getElementById(id);
 const hashToken=(location.hash.match(/k=([^&]+)/)||[])[1]||"";
@@ -646,44 +645,27 @@ function runAction(a,v){
  else if(a==="volume_set"&&v!==null&&v!==undefined)setVolume(v);
  else if(a==="mute")setVolume(0);
 }
-/* Speak Gemini's reply in Gemini's own voice (Worker /tts); fall back to the
-   browser voice. Mic VAD is muted while speaking so it never hears itself,
-   and Quran pauses for the reply then resumes (unless the action changed it). */
+/* Speak Gemini's reply locally the instant the single /chat call returns.
+   Mic VAD is muted while speaking so it never hears itself, and Quran
+   pauses for the reply then resumes (unless the action changed it). */
 async function speakReply(text,action){
+ /* Single-call design (Youssef: no AI-to-AI relay/delay): the one Gemini
+    /chat call already returned reply+action; speak it locally right now
+    instead of a second Gemini TTS round-trip. */
  if(!text)return;
  const resumeQuran=playing&&action==="none";
  if(resumeQuran)pauseQuran();
- ttsSpeaking=true; voiceStatus("ميوز: «"+text+"»");
- const done=()=>{ttsSpeaking=false;ttsUntil=Date.now()+700;
+ ttsSpeaking=true; voiceStatus("ميوز: \u00ab"+text+"\u00bb");
+ const done=()=>{if(!ttsSpeaking)return;ttsSpeaking=false;ttsUntil=Date.now()+500;
    if(resumeQuran&&!playing)pauseQuran();
-   if(voiceOn)voiceStatus("بسمعك… اتكلم");};
+   if(voiceOn)voiceStatus("بسمعك\u2026 اتكلم");};
  try{
-  const r=await fetch(CFG.voiceTts,{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({token,text})});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok||!j.audio)throw new Error(j.error||r.status);
-  const bin=atob(j.audio),bytes=new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-  const ctx=gemCtx||new (window.AudioContext||window.webkitAudioContext)();
-  let buf;
-  if(bytes[0]===0x52&&bytes[1]===0x49){ // RIFF/WAV
-    buf=await ctx.decodeAudioData(bytes.buffer.slice(0));
-  }else{ // raw 16-bit PCM, rate from mime (default 24000)
-    const rate=parseInt((String(j.mime).match(/rate=(\d+)/)||[])[1]||"24000",10);
-    const n=Math.floor(bytes.length/2); buf=ctx.createBuffer(1,n,rate);
-    const ch=buf.getChannelData(0),dv=new DataView(bytes.buffer);
-    for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
-  }
-  const src=ctx.createBufferSource(); src.buffer=buf; src.connect(ctx.destination);
-  src.onended=done; src.start();
- }catch(e){ // browser voice fallback
-  try{
-   const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=.95;
-   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("ar")); if(v)u.voice=v;
-   u.onend=done; u.onerror=done; speechSynthesis.speak(u);
-   setTimeout(()=>{if(ttsSpeaking)done();},15000);
-  }catch(_){done();}
- }
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=1.0;
+  const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith("ar")); if(v)u.voice=v;
+  u.onend=done; u.onerror=done; speechSynthesis.speak(u);
+  setTimeout(done,Math.max(4000,text.length*180));
+ }catch(e){done();}
 }
 async function gemSend(samples){
  if(gemBusy||!voiceOn)return; gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
@@ -737,7 +719,7 @@ async function startGemini(){
     noise=noise*0.97+rms*0.03;
     if(speaking){
       chunks.push.apply(chunks,down);silenceMs+=input.length/inRate*1000;
-      if(silenceMs>900){const s=chunks;chunks=[];speaking=false;silenceMs=0;
+      if(silenceMs>650){const s=chunks;chunks=[];speaking=false;silenceMs=0;
         if(s.length>16000*0.35)gemSend(s);}
     }else{pre.push.apply(pre,down);if(pre.length>16000*0.4)pre=pre.slice(-6400);}
   }
