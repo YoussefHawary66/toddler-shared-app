@@ -66,6 +66,8 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #installBtn{position:fixed;bottom:12px;left:22px;z-index:31;font-size:15px;padding:10px 16px;display:none;border:1px solid rgba(232,182,76,.55)}
 #temprow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px}
 #tempblock{flex:none}
+#templine{display:flex;align-items:baseline;gap:9px}
+#whilo{font-size:15px;font-weight:700;color:var(--mut);white-space:nowrap}
 #controls{direction:rtl;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:8px;z-index:30;margin-top:12px}
 #controls button{font-size:14px;padding:8px 16px;white-space:nowrap}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
@@ -129,7 +131,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: تشغيل/إيقاف — دوسة طويلة: تبديل كلمة التنبيه">🎤</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
-    <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="weather">--°</div><div class="mut" id="wdesc">القاهرة الجديدة</div><div class="mut" id="whilo" style="font-size:14px;margin-top:2px"></div></div></div>
+    <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
     <div id="controls">
       <button id="playBtn" onclick="playQuran()">▶ شغّل القرآن</button>
       <button id="pauseBtn" class="pause" onclick="pauseQuran()">⏸ إيقاف مؤقت</button>
@@ -266,7 +268,7 @@ async function loadWeather(){
   const j=await r.json();
   $("weather").textContent=Math.round(j.current.temperature_2m)+"°";
   $("wdesc").textContent=CFG.city;
-  if(j.daily&&j.daily.temperature_2m_max)$("whilo").textContent="العظمى "+Math.round(j.daily.temperature_2m_max[0])+"° · الصغرى "+Math.round(j.daily.temperature_2m_min[0])+"°";
+  if(j.daily&&j.daily.temperature_2m_max)$("whilo").textContent="↑"+Math.round(j.daily.temperature_2m_max[0])+"° ↓"+Math.round(j.daily.temperature_2m_min[0])+"°";
  }catch(e){}
 }
 
@@ -327,7 +329,7 @@ function onYouTubeIframeAPIReady(){
  player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
   playerVars:{listType:"playlist",list:CFG.playlist,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
   events:{onReady:()=>{ytReady=true; fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+          onStateChange:e=>{ fitPlayer(); showQuality(); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
               /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
@@ -438,10 +440,31 @@ function playYoutube(){
    // loadPlaylist (not playVideoAt) so suggestedQuality tiny applies; never first
    player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:1+Math.floor(Math.random()*89),suggestedQuality:"tiny"});
   }
-  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
+  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms)); ensurePlaying();
   force144(); setTimeout(force144,1500); setTimeout(force144,4000);
  }catch(e){player.playVideo();}
  setPlayingUI(true,false); setStatus("القرآن شغال 🎧");
+}
+let ensureTimers=[];
+function ensurePlaying(){
+ /* Voice-triggered play bug 2026-12-30: video opened but did not play.
+    Causes: (1) Gemini TTS reply steals Android audio focus and pauses YT,
+    (2) autoplay-with-sound can leave the player CUED. Alexa-style fix:
+    keep asking the player to play until it reports PLAYING/BUFFERING,
+    and if still cued after ~2.5s, muted-autoplay then unmute. */
+ ensureTimers.forEach(clearTimeout); ensureTimers=[];
+ [350,1000,2000,3500,6000].forEach((ms,i)=>{
+  ensureTimers.push(setTimeout(()=>{
+   if(!wantPlay||mode!=="youtube"||!player||!ytReady)return;
+   try{
+    const st=player.getPlayerState();
+    if(st===YT.PlayerState.PLAYING){playing=true;setPlayingUI(true,false);applyVolume();return;}
+    if(st===YT.PlayerState.BUFFERING)return;
+    if(i>=2&&player.mute)player.mute(); // muted autoplay is allowed; unmuted on PLAYING above
+    player.playVideo();
+   }catch(e){}
+  },ms));
+ });
 }
 function setPlayingUI(on,paused){
  document.body.classList.toggle("playing",!!on);
@@ -465,7 +488,7 @@ function nextVideo(){ wantPlay=true; saveLast(); // shuffle-next (Youssef: ال�
   player.setShuffle(true);
   let len=90; try{const pl=player.getPlaylist(); if(pl&&pl.length)len=pl.length;}catch(e){}
   player.loadPlaylist({listType:"playlist",list:CFG.playlist,index:1+Math.floor(Math.random()*(len-1)),suggestedQuality:"tiny"}); // random, never first, 144p
-  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms));
+  applyVolume(); [300,1000,2500].forEach(ms=>setTimeout(applyVolume,ms)); ensurePlaying();
   force144(); setTimeout(force144,1500);
  }catch(e){try{player.nextVideo();}catch(_){}}
 }
@@ -656,10 +679,10 @@ async function speakReply(text,action){
     instead of a second Gemini TTS round-trip. */
  if(!text)return;
  const resumeQuran=playing&&action==="none";
- if(resumeQuran)pauseQuran();
+ if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
  ttsSpeaking=true; voiceStatus("ميوز: \u00ab"+text+"\u00bb");
- const done=()=>{if(!ttsSpeaking)return;ttsSpeaking=false;ttsUntil=Date.now()+500;
-   if(resumeQuran&&!playing)pauseQuran();
+ const done=()=>{if(!ttsSpeaking)return;ttsSpeaking=false;ttsUntil=Date.now()+900;
+   if(resumeQuran||action==="play_quran"||action==="next"||action==="resume"){wantPlay=true;try{player.playVideo();}catch(e){} ensurePlaying();}
    if(voiceOn)voiceStatus("بسمعك\u2026 اتكلم");};
  try{
   speechSynthesis.cancel();
@@ -669,9 +692,10 @@ async function speakReply(text,action){
   setTimeout(done,Math.min(12000,Math.max(3000,text.length*140)));
  }catch(e){done();}
 }
-let gemPending=null;
+let gemPending=null; window.__followUpUntil=0; window.__gateBoostUntil=0; let lastVolAction={v:null,at:0};
 async function gemSend(samples){
  if(!voiceOn)return;
+ const wasPlaying=!!playing, wasFollowUp=Date.now()<window.__followUpUntil;
  if(gemBusy){gemPending=samples;return;} // keep only the latest clip, never lose the newest words
  gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
  try{
@@ -687,7 +711,21 @@ async function gemSend(samples){
     return;
   }
   if(!r.ok)throw new Error(j.error||r.status);
-  const heard=(j.heard||"").trim(), reply=(j.reply||"").trim(), action=j.action||"none";
+  let heard=(j.heard||"").trim(), reply=(j.reply||"").trim(), action=j.action||"none";
+  /* Cloud verification (Alexa re-checks the wake word in the cloud): while
+     the Quran is playing, only a clip containing the wake phrase (or a
+     follow-up right after a reply) is acted on. Anything else is treated
+     as recitation: discarded silently and the local gate is raised so the
+     same recitation level does not retrigger. */
+  const wakeHeard=/(يا\s*)?(ميوز|ميوس|موز|اليكسا|alexa|muse)/i.test(heard);
+  if(wasPlaying&&!wasFollowUp&&heard&&!wakeHeard){
+    window.__gateBoostUntil=Date.now()+20000;
+    voiceStatus("بسمعك… والقرآن شغال قول: يا ميوز الأول");
+    return;
+  }
+  if(wasPlaying&&!heard){window.__gateBoostUntil=Date.now()+20000;voiceStatus("بسمعك… اتكلم");return;}
+  if(action==="volume_set"&&j.value===lastVolAction.v&&Date.now()-lastVolAction.at<10000){action="none";reply="";}
+  if(action==="volume_set")lastVolAction={v:j.value,at:Date.now()};
   if(heard){voiceStatus("سمعت: «"+heard+"»");
     chatHistory.push({role:"user",text:heard});
     if(reply)chatHistory.push({role:"model",text:reply});
@@ -695,6 +733,7 @@ async function gemSend(samples){
     try{sessionStorage.setItem("tabletChat",JSON.stringify(chatHistory));}catch(e){}
   }
   if(action!=="none")runAction(action,j.value);
+  window.__followUpUntil=Date.now()+8000; // Alexa Follow Up Mode: next words need no wake phrase
   if(reply)speakReply(reply,action); // not awaited: listening resumes at once (mic muted only while speaking)
   else voiceStatus("بسمعك… اتكلم");
  }catch(e){voiceStatus("الصوت وقع لحظة… لسه بسمع");}
@@ -705,7 +744,7 @@ async function gemSend(samples){
 }
 async function startGemini(){
  try{
-  gemStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  gemStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,channelCount:1}}); // Alexa chain: AEC subtracts the tablet speaker (Quran), noise suppression cleans, AGC OFF so it does not amplify the recitation up to voice level
  }catch(e){voiceOn=false;voiceErr=true;localStorage.setItem("tabletVoice","0");voiceUI();
   voiceStatus("المايك مقفول — اسمح له من إعدادات التطبيق");toast("🎤 المايك مقفول — اسمح للمايك وبعدين دوس 🎤 تاني");return;}
  gemCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -713,31 +752,41 @@ async function startGemini(){
  const src=gemCtx.createMediaStreamSource(gemStream);
  gemProc=gemCtx.createScriptProcessor(4096,1,1);
  const inRate=gemCtx.sampleRate,ratio=inRate/16000;
- let chunks=[],pre=[],speaking=false,silenceMs=0,noise=0.004;
+ let chunks=[],pre=[],speaking=false,silenceMs=0,noise=0.004,above=0;
  gemProc.onaudioprocess=e=>{
-  if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];return;}
+  if(!voiceOn||ttsSpeaking||Date.now()<ttsUntil){speaking=false;chunks=[];above=0;return;}
   const input=e.inputBuffer.getChannelData(0);
   let sum=0;for(let i=0;i<input.length;i++)sum+=input[i]*input[i];
   const rms=Math.sqrt(sum/input.length);
   const down=[];for(let i=0;i<input.length;i+=ratio)down.push(input[Math.floor(i)]);
-  /* Distinguish Youssef from the Quran: (1) echoCancellation on the mic,
-     (2) noise floor tracks the recitation level fast while playing, so the
-     trigger sits well ABOVE the Quran and only a nearer/louder human voice
-     crosses it, (3) ducking: the moment his voice crosses, Quran volume
-     drops to 30% so the clip Gemini hears is mostly him, then restores. */
-  const thresh=playing?Math.max(0.02,noise*3.5):Math.max(0.012,noise*3.2);
+  /* How Alexa separates music from speech, applied here as far as a tablet
+     browser allows (no mic array = no beamforming; that part is hardware):
+     1) AEC + noise suppression in getUserMedia subtract the tablet's own
+        speaker output (the Quran) before anything else sees it.
+     2) Local keyword-spotting gate: audio is only sent after a sustained
+        level well above the adaptive recitation floor — like Alexa, nothing
+        leaves the device on ordinary sound. Follow-up window after a reply
+        lowers the gate (Alexa Follow Up Mode).
+     3) NO ducking on raw sound. Alexa ducks only AFTER the wake word is
+        verified; ducking on any loud recitation peak caused the volume to
+        oscillate 30% -> 10% -> 30% (duck = 30% of 30).
+     4) Cloud verification in gemSend: while Quran plays, a clip without the
+        wake phrase is discarded and the gate is raised (learned rejection). */
+  const followUp=Date.now()<window.__followUpUntil;
+  const boost=Date.now()<window.__gateBoostUntil?1.9:1;
+  const thresh=(playing&&!followUp?Math.max(0.03,noise*3.2):Math.max(0.012,noise*3.2))*boost;
   if(rms>thresh){
-    if(!speaking){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");
-      if(playing&&player&&ytReady){window.__ducked=true;try{player.setVolume(Math.max(1,Math.round(curVol*0.3)));}catch(e){}}}
-    silenceMs=0;chunks.push.apply(chunks,down);
-    if(chunks.length>16000*8){const s=chunks;chunks=[];speaking=false;gemSend(s);}
+    above++;
+    if(!speaking&&above>=3){speaking=true;chunks=pre.slice();voiceStatus("سمعتك…");} // ~255ms sustained, not a recitation peak
+    if(speaking){silenceMs=0;chunks.push.apply(chunks,down);
+      if(chunks.length>16000*8){const s2=chunks;chunks=[];speaking=false;above=0;gemSend(s2);}}
   }else{
-    noise=playing?noise*0.92+rms*0.08:noise*0.97+rms*0.03; // floor follows Quran level
+    above=0;
+    noise=playing?noise*0.90+rms*0.10:noise*0.97+rms*0.03; // floor tracks recitation level fast
     if(speaking){
       chunks.push.apply(chunks,down);silenceMs+=input.length/inRate*1000;
-      if(silenceMs>500){const s=chunks;chunks=[];speaking=false;silenceMs=0;
-        if(window.__ducked){window.__ducked=false;applyVolume();}
-        if(s.length>16000*0.35)gemSend(s);}
+      if(silenceMs>500){const s2=chunks;chunks=[];speaking=false;silenceMs=0;
+        if(s2.length>16000*0.35)gemSend(s2);}
     }else{pre.push.apply(pre,down);if(pre.length>16000*0.4)pre=pre.slice(-6400);}
   }
  };
