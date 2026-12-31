@@ -66,7 +66,12 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #sleepBtn:active{background:rgba(232,182,76,.14)}
 #sleepBtn.on{background:rgba(232,182,76,.28);border-color:var(--gold)}
 #sleepDim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .6s ease}
-body.sleep #sleepDim{opacity:.7} /* sleep mode: site brightness 30% */
+body.sleep #sleepDim{opacity:.95} /* sleep mode: site brightness 5% */
+#sleepView{position:fixed;inset:0;z-index:55;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center}
+body.sleep #sleepView{display:flex}
+#sleepClock{font-size:min(24vw,240px);font-weight:800;line-height:1;color:#fff;direction:ltr}
+#sleepPrayer{font-size:min(7vw,56px);font-weight:700;color:var(--gold)}
+#sleepCountdown{font-size:min(4vw,30px);color:#ccc}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,212,191,.35)}50%{box-shadow:0 0 0 9px rgba(45,212,191,0)}}
 #voiceStatus{display:none!important;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #voiceStatus.show{display:none!important}
@@ -134,7 +139,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: إضاءة 30% وصوت 10%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: شاشة توفير، إضاءة 5% وصوت 10%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -158,14 +163,14 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   </section>
 </main>
 
-<div id="toast"></div><div id="sleepDim"></div>
+<div id="toast"></div><div id="sleepView" onclick="toggleSleep(false)"><div id="sleepClock">--:--</div><div id="sleepPrayer"></div><div id="sleepCountdown"></div></div><div id="sleepDim"></div>
 <div id="status">جاهز</div>
 
 <button id="installBtn" class="ghost" onclick="installApp()">📲 ثبّت التطبيق</button>
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-hotupdate1"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver1"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -425,10 +430,23 @@ setInterval(loadTasks,5000);
 /* ===== YouTube embedded player (official IFrame API) ===== */
 const tag=document.createElement("script"); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 function onYouTubeIframeAPIReady(){
- player=new YT.Player("player",{width:"100%",height:"100%",host:"https://www.youtube.com", // verified 2026-12-30: 144p pin userscript works on this host; ads blocked by uBlock/Brave Shields
-  playerVars:{listType:"playlist",list:CFG.playlist,autoplay:1,rel:0,modestbranding:1,playsinline:1,controls:1,disablekb:0,fs:1,iv_load_policy:3,vq:"tiny"},
-  events:{onReady:()=>{ytReady=true; try{const f=player.getIframe&&player.getIframe(); if(f)f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");}catch(_){} fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{player.unMute();player.setVolume(actualVol());}catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
+ /* Manual iframe: allow="autoplay" set BEFORE src loads, so Firefox's
+    Allow-audio-and-video permission delegates into the YT embed.
+    Muted autoplay on load when he left Quran playing; delayed unmute
+    after PLAYING (instant unmute got paused, verified 2026-12-31). */
+ const holder=$("player"), f=document.createElement("iframe");
+ f.id="player"; f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
+ f.setAttribute("allowfullscreen",""); f.setAttribute("frameborder","0");
+ const wantAuto=localStorage.getItem("tabletWantPlay")==="1";
+ f.src="https://www.youtube.com/embed?enablejsapi=1&autoplay="+(wantAuto?1:0)+"&mute=1&playsinline=1&rel=0&modestbranding=1&controls=1&listType=playlist&list="+CFG.playlist+"&vq=tiny&origin="+encodeURIComponent(location.origin);
+ holder.replaceWith(f);
+ player=new YT.Player(f,{width:"100%",height:"100%",
+  events:{onReady:()=>{ytReady=true; try{const f=player.getIframe&&player.getIframe(); if(f)f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");}catch(_){} fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");
+            if(localStorage.getItem("tabletWantPlay")==="1"){wantPlay=true;$("quran").classList.add("on");ensurePlaying();}}},
+          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{
+              if(!navigator.userActivation||navigator.userActivation.hasBeenActive){player.unMute();player.setVolume(actualVol());}
+              else{clearTimeout(window.__unmuteT);window.__unmuteT=setTimeout(()=>{try{if(wantPlay&&player.getPlayerState()===YT.PlayerState.PLAYING){player.unMute();player.setVolume(actualVol());reportState(true);}}catch(_){}},3000);}
+             }catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
               /* Auto-next (Youssef 2026-12-30): when a video ends, bring the
@@ -585,7 +603,6 @@ function ensurePlaying(){
     /* Synthetic tap outside the video (Youssef asked to try 2026-12-31):
        fires our own pointerdown handler; browser may still refuse sound
        because the event is not trusted — state report will tell. */
-    try{const el=document.body;["pointerdown","mousedown","pointerup","mouseup","click"].forEach(t=>el.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:10,clientY:10})));}catch(e){}
     const canSound=!navigator.userActivation||navigator.userActivation.hasBeenActive;
     if(canSound){if(curVol>0&&player.unMute)player.unMute();}
     else if(player.mute)player.mute();
@@ -668,7 +685,7 @@ function applyVolume(){
  //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
   try{
-   if(curVol>0&&player.unMute)player.unMute(); // play = with sound, never leave it muted
+   if(curVol>0&&player.unMute&&(!navigator.userActivation||navigator.userActivation.hasBeenActive))player.unMute(); // unmute only with activation; delayed-unmute handles fresh reload
    if(curVol===0&&player.mute)player.mute();
    player.setVolume(actualVol());
   }catch(e){}
@@ -723,12 +740,21 @@ function toggleSleep(force){
  if(next===sleepOn){applySleep();return;}
  if(next){preSleepVol=curVol;localStorage.setItem("tabletPreSleepVol",String(curVol));
   sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(10);
-  toast("🌙 وضع النوم: إضاءة 30% وصوت 10%");}
+  toast("🌙 وضع النوم: إضاءة 5% وصوت 10%");}
  else{sleepOn=false;localStorage.setItem("tabletSleep","0");applySleep();setVolume(preSleepVol);
   toast("☀️ وضع النوم اتقفل");}
  try{reportState(true);}catch(e){}
 }
 applySleep();
+function updateSleepView(){
+ if(!sleepOn)return;
+ const c=$("clock"),sc=$("sleepClock"); if(c&&sc)sc.textContent=c.textContent;
+ try{const nxt=nextPrayer(new Date());
+  if(nxt&&prayers[nxt.key])$("sleepPrayer").textContent="🕌 "+NAMES[nxt.key]+" "+fmt12(prayers[nxt.key]);
+  const cd=$("countdown"); if(cd)$("sleepCountdown").textContent=cd.textContent;
+ }catch(e){}
+}
+setInterval(updateSleepView,1000);
 /* On-screen slider: direct test/control. Dragging sets volume immediately. */
 (function(){
  const s=$("volSlider"); if(!s)return;
@@ -807,7 +833,9 @@ async function reportState(force){
    muted=player.isMuted?player.isMuted():null; vol=player.getVolume?player.getVolume():null;
    quality=player.getPlaybackQuality?player.getPlaybackQuality():""; } }catch(e){}
  const ua=navigator.userActivation?{hasBeenActive:navigator.userActivation.hasBeenActive,isActive:navigator.userActivation.isActive}:null;
- const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,build:BUILD,userActivation:ua};
+ try{localStorage.setItem("tabletWantPlay",wantPlay?"1":"0");}catch(e){}
+ let apDiag=""; try{apDiag=(navigator.getAutoplayPolicy?navigator.getAutoplayPolicy("mediaelement"):"?")+"/"+(document.featurePolicy&&document.featurePolicy.allowsFeature?document.featurePolicy.allowsFeature("autoplay"):"?");}catch(e){}
+ const state={action:"_state",ts:Date.now(),autoplayPolicy:apDiag,playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,build:BUILD,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
