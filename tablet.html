@@ -67,11 +67,11 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #sleepBtn.on{background:rgba(232,182,76,.28);border-color:var(--gold)}
 #sleepDim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .6s ease}
 body.sleep #sleepDim{opacity:.95} /* sleep mode: site brightness 5% */
-#sleepView{position:fixed;inset:0;z-index:61;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center}
+#sleepView{position:fixed;inset:0;z-index:55;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center}
 body.sleep #sleepView{display:flex}
-#sleepClock{font-size:min(24vw,240px);font-weight:800;line-height:1;color:rgba(255,255,255,.5);direction:ltr}
-#sleepPrayer{font-size:min(7vw,56px);font-weight:700;color:rgba(232,182,76,.65)}
-#sleepCountdown{font-size:min(4vw,30px);color:rgba(255,255,255,.4)}
+#sleepClock{font-size:min(24vw,240px);font-weight:800;line-height:1;color:#fff;direction:ltr}
+#sleepPrayer{font-size:min(7vw,56px);font-weight:700;color:var(--gold)}
+#sleepCountdown{font-size:min(4vw,30px);color:#ccc}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,212,191,.35)}50%{box-shadow:0 0 0 9px rgba(45,212,191,0)}}
 #voiceStatus{display:none!important;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #voiceStatus.show{display:none!important}
@@ -170,7 +170,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver6"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver7"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
