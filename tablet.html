@@ -139,7 +139,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: شاشة توفير، إضاءة 5% وصوت 10%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: شاشة توفير، إضاءة 5% وصوت 4%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -170,7 +170,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver7"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver9"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -302,15 +302,19 @@ function playAdhan(key){
  const resumeQuran=!!playing;
  if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
  window.__adhanPlaying=true;
- a.volume=1; a.muted=false; // always 100%, whatever curVol/slider is
- try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(100,3); }catch(e){}
+ /* Adhan 100% except Fajr 18% (Youssef 2026-12-31: don't wake the whole house).
+    18 is on his slider scale, mapped through actualVol() like Quran volume. */
+ window.__adhanVolPct=(key==="Fajr")?18:100;
+ const av=actualVol(window.__adhanVolPct)/100;
+ a.volume=av; a.muted=false;
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(Math.max(1,Math.round(actualVol(window.__adhanVolPct))),3); }catch(e){}
  toast(`🕌 حان وقت صلاة ${NAMES[key]} — الأذان`);
  a.onended=()=>stopAdhan(resumeQuran);
  a.onerror=()=>{window.__adhanPlaying=false;restoreAfterAdhan();announce(`حان الآن وقت صلاة ${NAMES[key]}`);if(resumeQuran&&wantPlay){try{player.playVideo();}catch(e){}ensurePlaying();}};
  const pr=a.play();
  if(pr&&pr.catch)pr.catch(()=>{ // autoplay blocked: one tap anywhere starts it
    toast("🕌 حان وقت الصلاة — دوس أي حتة عشان الأذان يشتغل");
-   const go=()=>{a.volume=1;a.muted=false;try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(100,3); }catch(e){} a.play().catch(()=>{});document.removeEventListener("pointerdown",go);};
+   const go=()=>{a.volume=actualVol(window.__adhanVolPct||100)/100;a.muted=false;try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(Math.max(1,Math.round(actualVol(window.__adhanVolPct||100))),3); }catch(e){} a.play().catch(()=>{});document.removeEventListener("pointerdown",go);};
    document.addEventListener("pointerdown",go);
  });
 }
@@ -685,8 +689,8 @@ function applyVolume(){
  //    the reliable path: on mobile/WebView YouTube's setVolume is often ignored
  //    and audible volume follows the device. Needs Fully: Advanced Web
  //    Settings > Enable JavaScript Interface (PLUS, free to try w/ watermark).
- try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(window.__adhanPlaying?100:(curVol>0?Math.max(1,Math.round(actualVol())):0),3); }catch(e){}
- if(window.__adhanPlaying){try{const aa=$("adhanAudio");aa.volume=1;aa.muted=false;}catch(e){} syncVolUI(); return;}
+ try{ if(window.fully&&fully.setAudioVolume)fully.setAudioVolume(window.__adhanPlaying?Math.max(1,Math.round(actualVol(window.__adhanVolPct||100))):(curVol>0?Math.max(1,Math.round(actualVol())):0),3); }catch(e){}
+ if(window.__adhanPlaying){try{const aa=$("adhanAudio");aa.volume=actualVol(window.__adhanVolPct||100)/100;aa.muted=false;}catch(e){} syncVolUI(); return;}
  // 2) YouTube player volume too (works on desktop, harmless if ignored).
  //    Re-applied on ready/PLAYING/after play/next + enforcer, as YT resets it.
  if(player&&ytReady){
@@ -747,8 +751,8 @@ function toggleSleep(force){
  const next=force===undefined?!sleepOn:!!force;
  if(next===sleepOn){applySleep();return;}
  if(next){preSleepVol=curVol;localStorage.setItem("tabletPreSleepVol",String(curVol));
-  sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(10);
-  toast("🌙 وضع النوم: إضاءة 5% وصوت 10%");}
+  sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(4);
+  toast("🌙 وضع النوم: إضاءة 5% وصوت 4%");}
  else{sleepOn=false;localStorage.setItem("tabletSleep","0");applySleep();setVolume(preSleepVol);
   toast("☀️ وضع النوم اتقفل");}
  try{reportState(true);}catch(e){}
