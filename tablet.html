@@ -170,7 +170,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver3"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver4"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -448,10 +448,10 @@ function onYouTubeIframeAPIReady(){
             if(localStorage.getItem("tabletWantPlay")==="1"){wantPlay=true;$("quran").classList.add("on");ensurePlaying();}}},
           onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{
               if(!navigator.userActivation||navigator.userActivation.hasBeenActive){player.unMute();player.setVolume(actualVol());}
-              else{clearTimeout(window.__unmuteT);window.__unmuteT=setTimeout(()=>{try{if(wantPlay&&player.getPlayerState()===YT.PlayerState.PLAYING){
+              else if(Date.now()>(window.__nextUnmuteAt||0)){const __d=localStorage.getItem("tabletAutoMode")==="longdelay"?20000:3000;window.__nextUnmuteAt=Date.now()+__d+30000;clearTimeout(window.__unmuteT);window.__unmuteT=setTimeout(()=>{try{if(wantPlay&&player.getPlayerState()===YT.PlayerState.PLAYING){
                 if(localStorage.getItem("tabletAutoMode")==="ramp"){player.setVolume(0);player.unMute();let v=0;clearInterval(window.__rampT);window.__rampT=setInterval(()=>{v=Math.min(actualVol(),v+0.2);try{player.setVolume(v);}catch(_){} if(v>=actualVol()){clearInterval(window.__rampT);reportState(true);}},500);}
                 else{player.unMute();player.setVolume(actualVol());}
-                reportState(true);}}catch(_){}},localStorage.getItem("tabletAutoMode")==="longdelay"?20000:3000);}
+                reportState(true);}}catch(_){}},__d);}
              }catch(_){}}applyVolume();force144();setTimeout(applyVolume,600);setTimeout(force144,800);saveLast();}
             if(e.data===YT.PlayerState.PAUSED){saveLast();force144();}
             if(e.data===YT.PlayerState.ENDED){saveLast();
@@ -723,13 +723,15 @@ setInterval(()=>{
      steady state. Unmute at once; if unmuting made Brave pause it, play
      again unmuted (within 90s of the play request, so a deliberate native
      pause later is not fought). */
-  if(wantPlay&&mode==="youtube"&&curVol>0&&muted){
+  const canSound=!navigator.userActivation||navigator.userActivation.hasBeenActive;
+  if(wantPlay&&mode==="youtube"&&curVol>0&&muted&&canSound){
     try{player.unMute();player.setVolume(actualVol());}catch(_){}
     if(st!==1&&st!==3&&Date.now()-playRequestedAt<90000){try{player.playVideo();}catch(_){}}
     reportState(true); return;
   }
   if(wantPlay&&mode==="youtube"&&st!==1&&st!==3&&Date.now()-playRequestedAt<300000&&!(typeof ttsSpeaking!=="undefined"&&ttsSpeaking)){
-    if(curVol>0){try{player.unMute();player.setVolume(actualVol());}catch(_){}}
+    if(curVol>0&&canSound){try{player.unMute();player.setVolume(actualVol());}catch(_){}}
+    else if(curVol>0&&player.mute){try{player.mute();}catch(_){}} /* muted-start until delayed unmute */
     try{player.playVideo();}catch(_){}
     return;
   }
