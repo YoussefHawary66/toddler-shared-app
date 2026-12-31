@@ -62,6 +62,11 @@ h2{font-size:18px;color:var(--gold);margin-bottom:8px}
 #voiceBtn:active{background:rgba(232,182,76,.14)}
 #voiceBtn.on{border-color:var(--teal);color:var(--teal);animation:micPulse 1.6s ease-in-out infinite}
 #voiceBtn.err{border-color:#ef4444;color:#ef4444;animation:none}
+#sleepBtn{width:46px;height:46px;flex:none;padding:0;display:grid;place-items:center;background:transparent;border:1px solid rgba(232,182,76,.45);border-radius:50%;color:var(--gold);font-size:20px;line-height:1;box-shadow:none}
+#sleepBtn:active{background:rgba(232,182,76,.14)}
+#sleepBtn.on{background:rgba(232,182,76,.28);border-color:var(--gold)}
+#sleepDim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .6s ease}
+body.sleep #sleepDim{opacity:.7} /* sleep mode: site brightness 30% */
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,212,191,.35)}50%{box-shadow:0 0 0 9px rgba(45,212,191,0)}}
 #voiceStatus{display:none!important;max-width:46vw;padding:6px 12px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #voiceStatus.show{display:none!important}
@@ -129,7 +134,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><span id="voiceStatus"></span></div>
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: إضاءة 30% وصوت 10%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -153,7 +158,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   </section>
 </main>
 
-<div id="toast"></div>
+<div id="toast"></div><div id="sleepDim"></div>
 <div id="status">جاهز</div>
 
 <button id="installBtn" class="ghost" onclick="installApp()">📲 ثبّت التطبيق</button>
@@ -197,6 +202,8 @@ if(localStorage.getItem("tabletVolScale")!=="3"){ // migrate to same loudness: v
   curVol=Math.max(1,Math.min(100,Math.round(50*Math.log10(Math.max(1,prevActual)))));
   localStorage.setItem("tabletVol",String(curVol));}
  localStorage.setItem("tabletVolScale","3");}
+let sleepOn=localStorage.getItem("tabletSleep")==="1";
+let preSleepVol=parseInt(localStorage.getItem("tabletPreSleepVol")||"26",10); if(isNaN(preSleepVol))preSleepVol=26;
 
 /* ===== Clock / dates ===== */
 let hijriCache={key:"",text:""};
@@ -707,6 +714,20 @@ setInterval(()=>{
  }catch(e){}
 },2000);
 function volumeUp(){setVolume(curVol+1);} function volumeDown(){setVolume(curVol-1);}
+/* Sleep mode (Youssef 2026-12-31): brightness 30% + volume 10%, 🌙 next to mic.
+   Exiting restores the volume from before sleep. Persisted across reloads. */
+function applySleep(){document.body.classList.toggle("sleep",sleepOn);const b=$("sleepBtn");if(b)b.classList.toggle("on",sleepOn);}
+function toggleSleep(force){
+ const next=force===undefined?!sleepOn:!!force;
+ if(next===sleepOn){applySleep();return;}
+ if(next){preSleepVol=curVol;localStorage.setItem("tabletPreSleepVol",String(curVol));
+  sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(10);
+  toast("🌙 وضع النوم: إضاءة 30% وصوت 10%");}
+ else{sleepOn=false;localStorage.setItem("tabletSleep","0");applySleep();setVolume(preSleepVol);
+  toast("☀️ وضع النوم اتقفل");}
+ try{reportState(true);}catch(e){}
+}
+applySleep();
 /* On-screen slider: direct test/control. Dragging sets volume immediately. */
 (function(){
  const s=$("volSlider"); if(!s)return;
@@ -766,6 +787,7 @@ function handleCommand(c){
  else if(c.action==="announce")announce(c.value);
  else if(c.action==="toast")toast(c.value);
  else if(c.action==="tasks")renderTasks(c.value);
+ else if(c.action==="sleep")toggleSleep(c.value===undefined?undefined:(c.value===true||c.value==="on"||c.value===1));
  else if(c.action==="reload")location.replace(location.pathname+"?v="+Date.now()+location.hash); // cache-bust: GitHub Pages HTTP cache otherwise serves old code for ~10min
 }
 setInterval(pollCommands,2000);
@@ -783,7 +805,7 @@ async function reportState(force){
    muted=player.isMuted?player.isMuted():null; vol=player.getVolume?player.getVolume():null;
    quality=player.getPlaybackQuality?player.getPlaybackQuality():""; } }catch(e){}
  const ua=navigator.userActivation?{hasBeenActive:navigator.userActivation.hasBeenActive,isActive:navigator.userActivation.isActive}:null;
- const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,userActivation:ua};
+ const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
@@ -848,7 +870,7 @@ function dashContext(){
  const t=id=>{const el=$(id);return el?el.textContent.trim():"";};
  return {time:t("clock"),date:t("date"),hijri:t("hijri"),nextPrayer:t("countdown"),
   weather:(t("weather")+" "+t("wdesc")).trim(),tasks:t("tasks").slice(0,300),
-  playing:!!playing,volume:curVol};
+  playing:!!playing,volume:curVol,sleep:sleepOn};
 }
 function runAction(a,v){
  if(a==="play_quran")playQuran();
@@ -861,6 +883,8 @@ function runAction(a,v){
  else if(a==="volume_down")setVolume(curVol-10);
  else if(a==="volume_set"&&v!==null&&v!==undefined)setVolume(v);
  else if(a==="mute")setVolume(0);
+ else if(a==="sleep_on")toggleSleep(true);
+ else if(a==="sleep_off")toggleSleep(false);
 }
 /* Speak Gemini's reply locally the instant the single /chat call returns.
    Mic VAD is muted while speaking so it never hears itself, and Quran
@@ -1106,6 +1130,8 @@ function handleVoice(raw){
 }
 function execVoice(t,raw){
  const done=(msg,fn)=>{voiceStatus(msg);toast("🎤 "+msg);fn&&fn();return true;};
+ if(/الغي وضع النوم|اقفل وضع النوم|صحيني|صحي/.test(t))return done("وضع النوم اتقفل ☀️",()=>toggleSleep(false));
+ if(/وضع النوم|شغل النوم|نام/.test(t))return done("وضع النوم 🌙",()=>toggleSleep(true));
  if(/ايقاف مؤقت|وقف مؤقت|بوز|pause/.test(t))return done("إيقاف مؤقت ⏸",pauseQuran);
  if(/(شغل|شغيل|افتح)/.test(t)&&/قران/.test(t))return done("بشغّل القرآن 🎧",playQuran);
  if(/اللي قبله|السابق|prev/.test(t))return done("اللي قبله ⏮",prevVideo);
