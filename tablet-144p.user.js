@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Tablet Quran 144p pin
+// @name         Tablet Quran 144p + autoplay sound
 // @namespace    muse.tablet
-// @version      1.0
-// @description  Pins YouTube embed playback to 144p (tiny) for Youssef's tablet dashboard. Verified 2026-12-30 in Chromium: first PLAYING state already tiny, next video tiny.
+// @version      2.0
+// @description  Pins YouTube embed to 144p and, when Youssef's tablet dashboard signals wantPlay, unmutes+plays from inside the embed (Firefox autoplay=Allow; YT embed API unmute pauses without a tap, verified 2026-12-31).
 // @match        *://www.youtube.com/embed/*
 // @match        *://www.youtube-nocookie.com/embed/*
 // @run-at       document-start
@@ -10,17 +10,31 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  function pin() {
-    var mp = document.getElementById('movie_player');
-    if (!mp || !mp.setPlaybackQualityRange) return;
+  var wantPlay = false, wantVol = null;
+  window.addEventListener('message', function (e) {
     try {
-      var q = mp.getPlaybackQuality && mp.getPlaybackQuality();
-      if (q !== 'tiny') {
-        mp.setPlaybackQualityRange('tiny', 'tiny');
-        mp.setPlaybackQuality('tiny');
-      }
+      var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (d && d.tabletQuran) { wantPlay = !!d.wantPlay; wantVol = d.volume; }
+    } catch (_) {}
+  });
+  function tick() {
+    var mp = document.getElementById('movie_player');
+    if (mp && mp.setPlaybackQualityRange) {
+      try {
+        var q = mp.getPlaybackQuality && mp.getPlaybackQuality();
+        if (q !== 'tiny') { mp.setPlaybackQualityRange('tiny', 'tiny'); mp.setPlaybackQuality('tiny'); }
+      } catch (e) {}
+    }
+    if (!wantPlay) return;
+    var v = document.querySelector('video');
+    if (!v) return;
+    try {
+      if (wantVol !== null && wantVol !== undefined) v.volume = Math.max(0, Math.min(1, wantVol / 100));
+      if (v.muted) v.muted = false;
+      if (mp && mp.unMute) mp.unMute();
+      if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
     } catch (e) {}
   }
-  setInterval(pin, 500);
-  pin();
+  setInterval(tick, 700);
+  tick();
 })();
