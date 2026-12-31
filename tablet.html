@@ -165,6 +165,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
+const BUILD="2026-12-31-hotupdate1"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -787,6 +788,7 @@ function handleCommand(c){
  else if(c.action==="announce")announce(c.value);
  else if(c.action==="toast")toast(c.value);
  else if(c.action==="tasks")renderTasks(c.value);
+ else if(c.action==="check_update")checkForUpdate(true);
  else if(c.action==="sleep")toggleSleep(c.value===undefined?undefined:(c.value===true||c.value==="on"||c.value===1));
  else if(c.action==="reload")location.replace(location.pathname+"?v="+Date.now()+location.hash); // cache-bust: GitHub Pages HTTP cache otherwise serves old code for ~10min
 }
@@ -805,7 +807,7 @@ async function reportState(force){
    muted=player.isMuted?player.isMuted():null; vol=player.getVolume?player.getVolume():null;
    quality=player.getPlaybackQuality?player.getPlaybackQuality():""; } }catch(e){}
  const ua=navigator.userActivation?{hasBeenActive:navigator.userActivation.hasBeenActive,isActive:navigator.userActivation.isActive}:null;
- const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,userActivation:ua};
+ const state={action:"_state",ts:Date.now(),playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,build:BUILD,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
@@ -1154,6 +1156,33 @@ document.addEventListener("pointerdown",()=>{try{if(gemCtx&&gemCtx.state==="susp
 
 renderTasks(); loadTasks(); loadPrayers(); loadWeather(); tick();
 setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
+/* Hot update (Youssef 2026-12-31): a push must NOT reload the page from
+   scratch while Quran is playing (reload kills sound permission).
+   Poll for a new BUILD: CSS applies live instantly; JS/DOM updates wait
+   until playback is stopped, then reload silently. Muse sends
+   check_update right after a push instead of reload. */
+let pendingUpdate=false, updateToastShown=false;
+async function checkForUpdate(manual){
+ try{
+  const r=await fetch(location.pathname+"?cb="+Date.now(),{cache:"no-store"});
+  if(!r.ok)return;
+  const html=await r.text();
+  const m=html.match(/const BUILD="([^"]+)"/);
+  if(!m||m[1]===BUILD){if(manual)toast("✅ انت على آخر نسخة");return;}
+  /* apply new CSS live, no reload */
+  try{const doc=new DOMParser().parseFromString(html,"text/html");
+   const ns=doc.querySelector("style"), cs=document.querySelector("style");
+   if(ns&&cs&&ns.textContent!==cs.textContent)cs.textContent=ns.textContent;}catch(e){}
+  pendingUpdate=true;
+  if(!wantPlay&&!playing){toast("🔄 بيحدّث…");setTimeout(()=>location.replace(location.pathname+"?v="+Date.now()+location.hash),600);}
+  else if(!updateToastShown){updateToastShown=true;toast("🔄 في تحديث جاهز — هيتطبق لما توقف القرآن");}
+ }catch(e){}
+}
+setInterval(()=>checkForUpdate(false),45000);
+setInterval(()=>{ /* deferred reload once he stops */
+ if(pendingUpdate&&!wantPlay&&!playing)
+  location.replace(location.pathname+"?v="+Date.now()+location.hash);
+},5000);
 </script>
 </body>
 </html>
