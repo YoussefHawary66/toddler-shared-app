@@ -170,7 +170,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver9"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver10"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -473,7 +473,12 @@ function onYouTubeIframeAPIReady(){
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
 let recitersCache=null, mode="youtube";
-async function playQuran(){ return playYoutube(); }
+async function playQuran(){
+ /* Youssef idea 2026-12-31: when he says play, press next instead —
+    a fresh shuffle video rather than resuming muted after reload. */
+ if(ytReady&&navigator.userActivation&&!navigator.userActivation.hasBeenActive){nextVideo();return;}
+ return playYoutube();
+}
 async function playMp3Unused(){
  mode="mp3";
  $("quran").classList.add("on"); $("mp3view").classList.add("on"); $("player").style.display="none";
