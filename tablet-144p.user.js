@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         Tablet Quran 144p + autoplay sound
 // @namespace    muse.tablet
-// @version      2.0
+// @version      2.1
+// @updateURL    https://youssefhawary66.github.io/toddler-shared-app/tablet-144p.user.js
+// @downloadURL  https://youssefhawary66.github.io/toddler-shared-app/tablet-144p.user.js
 // @description  Pins YouTube embed to 144p and, when Youssef's tablet dashboard signals wantPlay, unmutes+plays from inside the embed (Firefox autoplay=Allow; YT embed API unmute pauses without a tap, verified 2026-12-31).
 // @match        *://www.youtube.com/embed/*
 // @match        *://www.youtube-nocookie.com/embed/*
@@ -35,6 +37,13 @@
       if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
     } catch (e) {}
   }
-  setInterval(tick, 700);
+  setInterval(function () {
+    tick();
+    try {
+      var v = document.querySelector('video');
+      parent.postMessage(JSON.stringify({ tabletScript: true, wantPlay: wantPlay,
+        muted: v ? v.muted : null, paused: v ? v.paused : null }), '*');
+    } catch (e) {}
+  }, 700);
   tick();
 })();

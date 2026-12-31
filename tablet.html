@@ -170,7 +170,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver4"; /* bump on every push */
+const BUILD="2026-12-31-sleepsaver5"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -845,7 +845,7 @@ async function reportState(force){
  try{localStorage.setItem("tabletWantPlay",wantPlay?"1":"0");}catch(e){}
  try{const f=document.querySelector("#quran iframe"); if(f&&f.contentWindow)f.contentWindow.postMessage(JSON.stringify({tabletQuran:true,wantPlay:!!wantPlay,volume:actualVol()}),"*");}catch(e){}
  let apDiag=""; try{apDiag=(navigator.getAutoplayPolicy?navigator.getAutoplayPolicy("mediaelement"):"?")+"/"+(document.featurePolicy&&document.featurePolicy.allowsFeature?document.featurePolicy.allowsFeature("autoplay"):"?");}catch(e){}
- const state={action:"_state",ts:Date.now(),autoplayPolicy:apDiag,autoMode:localStorage.getItem("tabletAutoMode")||"muted",playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,build:BUILD,userActivation:ua};
+ const state={action:"_state",ts:Date.now(),autoplayPolicy:apDiag,autoMode:localStorage.getItem("tabletAutoMode")||"muted",script:window.__scriptInfo||null,playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,build:BUILD,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
@@ -1194,6 +1194,8 @@ document.addEventListener("pointerdown",()=>{try{if(gemCtx&&gemCtx.state==="susp
 
 renderTasks(); loadTasks(); loadPrayers(); loadWeather(); tick();
 setInterval(loadPrayers,3600000); setInterval(loadWeather,1800000);
+window.addEventListener("message",e=>{try{const d=typeof e.data==="string"?JSON.parse(e.data):e.data;
+ if(d&&d.tabletScript)window.__scriptInfo={wantPlay:d.wantPlay,muted:d.muted,paused:d.paused,at:Date.now()};}catch(_){}});
 /* Hot update (Youssef 2026-12-31): a push must NOT reload the page from
    scratch while Quran is playing (reload kills sound permission).
    Poll for a new BUILD: CSS applies live instantly; JS/DOM updates wait
