@@ -84,6 +84,12 @@ body.sleep #sleepView{display:flex}
 #controls button{font-size:13px;font-weight:700;padding:7px 11px;min-width:0;white-space:nowrap;background:rgba(255,255,255,.05);color:var(--txt);border:1px solid rgba(232,182,76,.35);box-shadow:none}
 #controls button:active{background:rgba(232,182,76,.16)}
 #controls #pauseBtn{background:rgba(232,182,76,.14);border-color:rgba(232,182,76,.6);color:var(--gold)}
+#controls button.round{width:38px;height:38px;border-radius:50%;padding:0;font-size:17px;display:flex;align-items:center;justify-content:center;flex:none}
+#playlistPicker{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:80;display:none;flex-direction:column;padding:18px}
+#playlistPicker.open{display:flex}
+#playlistPicker h3{color:var(--gold);margin:0 0 12px;font-size:20px}
+#playlistList{overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+#playlistList button{text-align:right;background:rgba(255,255,255,.06);color:var(--txt);border:1px solid rgba(232,182,76,.3);border-radius:12px;padding:12px 14px;font-size:16px}
 #controls #stopBtn{margin-left:auto;background:transparent;border-color:rgba(239,68,68,.45);color:#f87171}
 #controls #stopBtn:active{background:rgba(239,68,68,.14)}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
@@ -147,6 +153,9 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
       <button id="prevBtn" onclick="prevVideo()" aria-label="اللي قبله">⏮ اللي قبله</button>
       <button id="pauseBtn" onclick="pauseQuran()">▶ شغّل القرآن</button>
       <button id="nextBtn" onclick="nextVideo()" aria-label="اللي بعده">اللي بعده ⏭</button>
+      <button class="round" onclick="openPlaylistPicker()" aria-label="قائمة القرآن" title="قائمة القرآن">📜</button>
+      <button class="round" onclick="window.open('https://www.youtube.com','_blank')" aria-label="يوتيوب" title="يوتيوب">▶️</button>
+      <button class="round" onclick="window.open('https://www.youtube.com/@amgad_samir','_blank')" aria-label="أمجد سمير" title="أمجد سمير">🎙️</button>
       <button id="stopBtn" onclick="stopQuran()">⏹ وقّف القرآن</button>
     </div>
     <div id="volrow">
@@ -163,6 +172,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
   </section>
 </main>
 
+<div id="playlistPicker"><h3>📜 اختار من قائمة القرآن <button class="ghost" style="float:left" onclick="document.getElementById('playlistPicker').classList.remove('open')">✕</button></h3><div id="playlistList"></div></div>
 <div id="toast"></div><div id="sleepView" onclick="toggleSleep(false)"><div id="sleepClock">--:--</div><div id="sleepPrayer"></div><div id="sleepCountdown"></div></div><div id="sleepDim"></div>
 <div id="status">جاهز</div>
 
@@ -170,7 +180,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2026-12-31-sleepsaver10"; /* bump on every push */
+const BUILD="2027-01-01-buttons1"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -473,6 +483,20 @@ function onYouTubeIframeAPIReady(){
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
 let recitersCache=null, mode="youtube";
+async function openPlaylistPicker(){
+ const box=$("playlistPicker"), list=$("playlistList"); box.classList.add("open");
+ let ids=[]; try{ids=(player&&player.getPlaylist&&player.getPlaylist())||[];}catch(e){}
+ if(!ids.length){list.innerHTML='<button onclick="window.open(\'https://www.youtube.com/playlist?list='+CFG.playlist+'\',\'_blank\')">افتح القائمة في يوتيوب</button>';return;}
+ list.innerHTML=ids.map((id,i)=>'<button id="pl'+i+'" onclick="pickFromPlaylist('+i+')">'+(i+1)+' …</button>').join("");
+ ids.forEach(async(id,i)=>{try{const r=await fetch("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v="+id+"&format=json");const j=await r.json();const b=$("pl"+i);if(b)b.textContent=(i+1)+". "+j.title;}catch(e){}});
+}
+function pickFromPlaylist(i){
+ $("playlistPicker").classList.remove("open");
+ wantPlay=true; localStorage.setItem("tabletWantPlay","1");
+ try{player.setShuffle(false);}catch(e){}
+ try{player.playVideoAt(i);}catch(e){}
+ setTimeout(()=>{try{player.setShuffle(true);}catch(e){} ensurePlaying();},1500);
+}
 async function playQuran(){
  /* Youssef idea 2026-12-31: when he says play, press next instead —
     a fresh shuffle video rather than resuming muted after reload. */
