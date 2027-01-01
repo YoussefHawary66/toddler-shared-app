@@ -17,7 +17,14 @@
 /* Prayer-time themes (Youssef 2027-01-01): subtle background image per
    period, cards translucent so it shows through. */
 body{background-size:cover;background-position:center;transition:background-image 1.2s ease}
-.card{background:rgba(0,0,0,.42)!important;backdrop-filter:blur(3px)}
+.card{background:rgba(0,0,0,.42)!important;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+/* Fully Kiosk WebView polish (Youssef 2027-01-02): no focus boxes around
+   animations/sliders, no tap highlight, smoother rendering. */
+*{-webkit-tap-highlight-color:transparent}
+*:focus,*:focus-visible{outline:none!important;box-shadow:none}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent}
+input[type=range]:focus{outline:none!important}
+button{outline:none;-webkit-appearance:none;appearance:none}
 body[data-theme="fajr"]{background-image:url("./bg-fajr.jpg");--gold:#2dd4bf;--teal:#7dd3fc;--txt:#e6fff9;--mut:#b7d8d2;--line:rgba(45,212,191,.3)}
 body[data-theme="shurouq"]{background-image:url("./bg-shurouq.jpg");--gold:#ffb86b;--teal:#ffd166;--txt:#fff4e6;--mut:#e2cdb4;--line:rgba(255,184,107,.34)}
 body[data-theme="dhuhr"]{background-image:url("./bg-dhuhr.jpg");--gold:#facc15;--teal:#38bdf8;--txt:#f0f9ff;--mut:#bcd9ea;--line:rgba(125,211,252,.34)}
@@ -201,7 +208,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-themes2"; /* bump on every push */
+const BUILD="2027-01-02-kiosk1"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
