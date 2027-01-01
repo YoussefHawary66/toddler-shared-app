@@ -14,6 +14,16 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#000;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#f5f1e6;--mut:#aab3c5;--gold:#e8b64c;--teal:#2dd4bf}
+/* Prayer-time themes (Youssef 2027-01-01): subtle background image per
+   period, cards translucent so it shows through. */
+body{background-size:cover;background-position:center;transition:background-image 1.2s ease}
+.card{background:rgba(0,0,0,.42)!important;backdrop-filter:blur(3px)}
+body[data-theme="fajr"]{background-image:url("./bg-fajr.jpg");--gold:#2dd4bf;--teal:#7dd3fc;--txt:#e6fff9;--mut:#b7d8d2;--line:rgba(45,212,191,.3)}
+body[data-theme="shurouq"]{background-image:url("./bg-shurouq.jpg");--gold:#ffb86b;--teal:#ffd166;--txt:#fff4e6;--mut:#e2cdb4;--line:rgba(255,184,107,.34)}
+body[data-theme="dhuhr"]{background-image:url("./bg-dhuhr.jpg");--gold:#facc15;--teal:#38bdf8;--txt:#f0f9ff;--mut:#bcd9ea;--line:rgba(125,211,252,.34)}
+body[data-theme="asr"]{background-image:url("./bg-asr.jpg");--gold:#f59e0b;--teal:#fbbf24;--txt:#fff7e6;--mut:#e0cdaa;--line:rgba(245,158,11,.36)}
+body[data-theme="maghrib"]{background-image:url("./bg-maghrib.jpg");--gold:#fb7185;--teal:#fb923c;--txt:#fff1f2;--mut:#e3c2cc;--line:rgba(251,113,133,.36)}
+body[data-theme="isha"]{background-image:url("./bg-isha.jpg");--gold:#e8b64c;--teal:#2dd4bf;--txt:#f5f1e6;--mut:#aab3c5;--line:rgba(232,182,76,.28)}
 html,body{height:100%}
 body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);height:100vh;height:100svh;overflow:hidden}
 /* Height = measured visible viewport (--app-height, set in head script).
@@ -181,7 +191,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-01-buttons6"; /* bump on every push */
+const BUILD="2027-01-02-themes1"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -247,7 +257,7 @@ function tick(){
  setText("clock",now.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true,timeZone:"Africa/Cairo"}));
  setText("date",now.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Cairo"}));
  setText("hijri",hijriLine(now));
- updateCountdown(now);
+ updateCountdown(now); applyTheme(now);
  setText("qoverlay","🕌 "+$("clock").textContent+"  •  "+($("countdown").textContent||""));
 }
 setInterval(tick,1000);
@@ -260,6 +270,18 @@ async function loadPrayers(){
   const r=await fetch(`https://api.aladhan.com/v1/timings/${s}?latitude=${CFG.lat}&longitude=${CFG.lon}&method=${CFG.prayerMethod}`);
   const j=await r.json(); prayers=j.data.timings; renderPrayers();
  }catch(e){$("prayers").innerHTML='<div class="mut">تعذر تحميل المواقيت</div>';}
+}
+function applyTheme(now){
+ if(!prayers||!prayers.Fajr)return;
+ const order=[["Fajr","fajr"],["Sunrise","shurouq"],["Dhuhr","dhuhr"],["Asr","asr"],["Maghrib","maghrib"],["Isha","isha"]];
+ let theme="isha"; // before Fajr = still night
+ for(const[k,name]of order){
+  if(!prayers[k])continue;
+  const[h,m]=prayers[k].split(":").map(Number);
+  const t=new Date(now); t.setHours(h,m,0,0);
+  if(now>=t)theme=name;
+ }
+ if(document.body.dataset.theme!==theme)document.body.dataset.theme=theme;
 }
 function nextPrayer(now){
  for(const k of Object.keys(NAMES)){
