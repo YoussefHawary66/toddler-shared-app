@@ -111,7 +111,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 #clockcard>*{flex:none}
 #dash{overflow:hidden}
 #quran{position:relative;width:100%;flex:1 1 auto;min-height:0;margin:12px auto 0;background:#000;display:none;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
-#quran.on{display:block;flex:1 1 auto}
+#quran.on{display:block;flex:1 1 auto!important;min-height:220px}
 #quran.expanded{position:fixed;inset:0;width:auto;aspect-ratio:auto;margin:0;border-radius:0;border:0;z-index:20}
 #quran:not(.expanded) #qoverlay{display:none}
 #player{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -181,7 +181,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-01-buttons4"; /* bump on every push */
+const BUILD="2027-01-01-buttons5"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
