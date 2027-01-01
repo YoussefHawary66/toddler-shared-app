@@ -85,11 +85,12 @@ body.sleep #sleepView{display:flex}
 #controls button:active{background:rgba(232,182,76,.16)}
 #controls #pauseBtn{background:rgba(232,182,76,.14);border-color:rgba(232,182,76,.6);color:var(--gold)}
 #controls button.round{width:38px;height:38px;border-radius:50%;padding:0;font-size:17px;display:flex;align-items:center;justify-content:center;flex:none}
-#playlistPicker{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:80;display:none;flex-direction:column;padding:18px}
+#playlistPicker{position:fixed;inset:0;width:100vw;height:100vh;background:#000;z-index:200;display:none;flex-direction:column;padding:22px;box-sizing:border-box}
 #playlistPicker.open{display:flex}
-#playlistPicker h3{color:var(--gold);margin:0 0 12px;font-size:20px}
-#playlistList{overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-#playlistList button{display:flex;align-items:center;gap:12px;text-align:right;background:rgba(255,255,255,.06);color:var(--txt);border:1px solid rgba(232,182,76,.3);border-radius:12px;padding:12px 14px;font-size:16px}
+#playlistPicker h3{color:var(--gold);margin:0 0 16px;font-size:30px}
+#playlistList{overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start}
+#playlistList button{display:flex;flex-direction:column;gap:10px;text-align:right;background:rgba(255,255,255,.06);color:var(--txt);border:1px solid rgba(232,182,76,.3);border-radius:16px;padding:12px;font-size:22px;line-height:1.5}
+#playlistList button img{width:100%!important;border-radius:12px}
 #controls #stopBtn{margin-left:auto;background:transparent;border-color:rgba(239,68,68,.45);color:#f87171}
 #controls #stopBtn:active{background:rgba(239,68,68,.14)}
 button{background:linear-gradient(135deg,#b9822e,var(--gold));color:#1a1205;border:0;border-radius:999px;padding:14px 22px;font-size:18px;font-weight:800;cursor:pointer}
@@ -180,7 +181,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-01-buttons2"; /* bump on every push */
+const BUILD="2027-01-01-buttons3"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -486,7 +487,7 @@ let recitersCache=null, mode="youtube";
 /* All three round buttons work INSIDE the interface (Youssef 2027-01-01):
    playlist picker, YouTube search, Amjad Samir latest — pick a video and
    it plays in the dashboard player. No new tabs. */
-function openPanel(title){$("playlistPicker").querySelector("h3").firstChild.textContent=title+" ";$("playlistPicker").classList.add("open");return $("playlistList");}
+function openPanel(title){$("playlistPicker").querySelector("h3").firstChild.textContent=title+" ";$("playlistPicker").classList.add("open");const l=$("playlistList");l.style.display="grid";return l;}
 function videoRow(id,title){return '<button onclick="playPickedVideo(\''+id+'\')"><img src="https://i.ytimg.com/vi/'+id+'/mqdefault.jpg" style="width:120px;border-radius:8px;flex:none"><span>'+title+'</span></button>';}
 function playPickedVideo(id){
  $("playlistPicker").classList.remove("open");
@@ -502,28 +503,27 @@ async function openPlaylistPicker(){
  ids.forEach(async(id,i)=>{try{const r=await fetch("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v="+id+"&format=json");const j=await r.json();const b=$("pl"+i);if(b)b.querySelector("span").textContent=(i+1)+". "+j.title;}catch(e){}});
 }
 function openYoutubePanel(){
- const list=openPanel("▶️ يوتيوب — دوّر وشغّل");
- list.innerHTML='<div style="display:flex;gap:8px"><input id="ytSearch" placeholder="دوّر على فيديو…" style="flex:1;font-size:18px;padding:12px;border-radius:12px;border:1px solid rgba(232,182,76,.4);background:rgba(255,255,255,.06);color:var(--txt)"><button onclick="runYoutubeSearch()" style="flex:none">🔍</button></div><div id="ytResults"></div>';
- const inp=$("ytSearch"); inp.focus();
- inp.addEventListener("keydown",e=>{if(e.key==="Enter")runYoutubeSearch();});
+ const list=openPanel("▶️ فيد اليوتيوب");
+ list.style.display="block";
+ const chips=["قرآن كريم تلاوة","أمجد سمير","دروس دينية مصرية","بودكاست إسلامي","تلاوات خاشعة"];
+ list.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'
+  +chips.map(c=>'<button style="flex-direction:row;font-size:20px;padding:10px 18px;border-radius:999px" onclick="loadYoutubeFeed(\''+c+'\')">'+c+'</button>').join("")
+  +'<input id="ytSearch" placeholder="دوّر…" style="flex:1;min-width:180px;font-size:20px;padding:10px 16px;border-radius:999px;border:1px solid rgba(232,182,76,.4);background:rgba(255,255,255,.06);color:var(--txt)"></div><div id="ytResults"></div>';
+ $("ytSearch").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.value.trim())loadYoutubeFeed(e.target.value.trim());});
+ loadYoutubeFeed(chips[0]);
+}
+function loadYoutubeFeed(q){
+ $("ytResults").innerHTML='<iframe style="width:100%;height:72vh;border:0;border-radius:16px" allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube.com/embed?listType=search&list='+encodeURIComponent(q)+'"></iframe>';
 }
 function runYoutubeSearch(){
  const q=$("ytSearch").value.trim(); if(!q)return;
  $("ytResults").innerHTML='<iframe style="width:100%;height:60vh;border:0;border-radius:12px;margin-top:10px" allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube.com/embed?listType=search&list='+encodeURIComponent(q)+'"></iframe>';
 }
-async function openAmjadPanel(){
- const list=openPanel("🎙️ أمجد سمير — أحدث الفيديوهات");
- list.innerHTML="<button>بجيب أحدث الفيديوهات…</button>";
- try{
-  const r=await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent("https://www.youtube.com/feeds/videos.xml?channel_id=UC_FFy2YxiElNMba-t-6VwTA"));
-  const xml=new DOMParser().parseFromString(await r.text(),"text/xml");
-  const entries=[...xml.getElementsByTagName("entry")];
-  list.innerHTML=entries.map(en=>{
-   const id=en.getElementsByTagName("yt:videoId")[0].textContent;
-   const title=en.getElementsByTagName("title")[0].textContent;
-   return videoRow(id,title);
-  }).join("")||"<button>مفيش فيديوهات</button>";
- }catch(e){list.innerHTML="<button>مش عارف أجيب الفيديوهات دلوقتي</button>";}
+function openAmjadPanel(){
+ const list=openPanel("🎙️ أمجد سمير");
+ list.style.display="block";
+ /* Uploads playlist embed (UU + channel id): latest videos, inside interface. */
+ list.innerHTML='<iframe style="width:100%;height:78vh;border:0;border-radius:16px" allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube.com/embed/videoseries?list=UU_FFy2YxiElNMba-t-6VwTA&rel=0"></iframe>';
 }
 function pickFromPlaylist(i){
  $("playlistPicker").classList.remove("open");
