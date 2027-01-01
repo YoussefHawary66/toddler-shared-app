@@ -24,6 +24,16 @@ body[data-theme="dhuhr"]{background-image:url("./bg-dhuhr.jpg");--gold:#facc15;-
 body[data-theme="asr"]{background-image:url("./bg-asr.jpg");--gold:#f59e0b;--teal:#fbbf24;--txt:#fff7e6;--mut:#e0cdaa;--line:rgba(245,158,11,.36)}
 body[data-theme="maghrib"]{background-image:url("./bg-maghrib.jpg");--gold:#fb7185;--teal:#fb923c;--txt:#fff1f2;--mut:#e3c2cc;--line:rgba(251,113,133,.36)}
 body[data-theme="isha"]{background-image:url("./bg-isha.jpg");--gold:#e8b64c;--teal:#2dd4bf;--txt:#f5f1e6;--mut:#aab3c5;--line:rgba(232,182,76,.28)}
+/* Theme also shows in sleep mode (Youssef 2027-01-02): sleep view carries
+   the same background image, dimmed less so it stays visible. */
+#sleepView{background-size:cover;background-position:center}
+body[data-theme="fajr"] #sleepView{background-image:url("./bg-fajr.jpg")}
+body[data-theme="shurouq"] #sleepView{background-image:url("./bg-shurouq.jpg")}
+body[data-theme="dhuhr"] #sleepView{background-image:url("./bg-dhuhr.jpg")}
+body[data-theme="asr"] #sleepView{background-image:url("./bg-asr.jpg")}
+body[data-theme="maghrib"] #sleepView{background-image:url("./bg-maghrib.jpg")}
+body[data-theme="isha"] #sleepView{background-image:url("./bg-isha.jpg")}
+body.sleep #sleepDim{opacity:.72!important}
 html,body{height:100%}
 body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#000;color:var(--txt);height:100vh;height:100svh;overflow:hidden}
 /* Height = measured visible viewport (--app-height, set in head script).
@@ -191,7 +201,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-themes1"; /* bump on every push */
+const BUILD="2027-01-02-themes2"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
