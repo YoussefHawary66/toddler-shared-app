@@ -174,7 +174,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 </head>
 <body>
 <main id="dash">
-  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: شاشة توفير، إضاءة 5% وصوت 1%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
+  <section class="card" id="clockcard"><div id="voiceWrap"><button id="voiceBtn" aria-label="التحكم الصوتي" title="دوسة: اتكلم دلوقتي — دوسة طويلة: تشغيل/إيقاف السمع">🎤</button><button id="sleepBtn" aria-label="وضع النوم" title="وضع النوم: شاشة توفير، إضاءة 5% وصوت 7%" onclick="toggleSleep()">🌙</button><span id="voiceStatus"></span></div>
     <div id="clockrow"><div id="clock">--:--</div></div>
     <div id="date"></div><div id="hijri"></div>
     <div id="temprow"><div id="countdown">…</div><div id="tempblock"><div id="templine"><div id="weather">--°</div><div id="whilo"></div></div><div class="mut" id="wdesc">القاهرة الجديدة</div></div></div>
@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-kiosk6"; /* bump on every push */
+const BUILD="2027-01-02-kiosk7"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -857,8 +857,8 @@ function toggleSleep(force){
  const next=force===undefined?!sleepOn:!!force;
  if(next===sleepOn){applySleep();return;}
  if(next){preSleepVol=curVol;localStorage.setItem("tabletPreSleepVol",String(curVol));
-  sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(1);
-  toast("🌙 وضع النوم: إضاءة 5% وصوت 1%");}
+  sleepOn=true;localStorage.setItem("tabletSleep","1");applySleep();setVolume(7);
+  toast("🌙 وضع النوم: إضاءة 5% وصوت 7%");}
  else{sleepOn=false;localStorage.setItem("tabletSleep","0");applySleep();setVolume(preSleepVol);
   toast("☀️ وضع النوم اتقفل");}
  try{reportState(true);}catch(e){}
