@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-kiosk4"; /* bump on every push */
+const BUILD="2027-01-02-kiosk5"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -926,7 +926,7 @@ function handleCommand(c){
  else if(c.action==="pause")pauseQuran();
  else if(c.action==="next")nextVideo();
  else if(c.action==="prev")prevVideo();
- else if(c.action==="volume")setVolume(typeof c.value==="string"&&(c.value[0]==="+"||c.value[0]==="-")?curVol+parseInt(c.value,10):c.value);
+ else if(c.action==="volume")setVolume(typeof c.value==="string"&&(c.value[0]==="+"||c.value[0]==="-")?curVol+parseFloat(c.value):c.value);
  else if(c.action==="volume_up")volumeUp();
  else if(c.action==="volume_down")volumeDown();
  else if(c.action==="announce")announce(c.value);
