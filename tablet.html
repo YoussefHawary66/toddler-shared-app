@@ -144,10 +144,10 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 #quran:not(.expanded) #qoverlay{display:none}
 #player{position:absolute;inset:0;width:100%;height:100%;border:0}
 #qBadge{position:absolute;top:8px;inset-inline-start:10px;z-index:26;background:rgba(0,0,0,.65);border:1px solid rgba(232,182,76,.5);color:var(--gold);font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;pointer-events:none;direction:ltr}
-#mp3view{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.55)),url("./bg-isha.jpg") center/cover;text-align:center;padding:30px}
+#mp3view{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.55)),url("./bg-isha.jpg") center/cover;text-align:center;padding:30px}
 #mp3view.on{display:flex}
-#surahName{font-size:clamp(44px,8vw,96px);font-weight:800;color:var(--gold)}
-#reciterName{font-size:clamp(22px,3.5vw,38px);color:var(--txt)}
+#surahName{font-size:clamp(30px,4.5vw,54px);font-weight:800;color:var(--gold);line-height:1.25;max-width:92%}
+#reciterName{font-size:clamp(17px,2.4vw,26px);color:var(--txt)}
 #mp3note{color:var(--mut);font-size:18px}
 #qoverlay{position:absolute;top:16px;inset-inline-start:18px;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:16px;font-size:20px;z-index:25}
 #toast{position:fixed;top:22px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);border:1px solid var(--gold);padding:14px 24px;border-radius:16px;font-size:22px;display:none;z-index:40;max-width:90vw;text-align:center}
@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-radio1"; /* bump on every push */
+const BUILD="2027-01-02-radio2"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -571,8 +571,9 @@ async function playRadio(){
  $("reciterName").textContent="من القاهرة · 98.2 FM · بث مباشر";
  $("mp3note").textContent="تلاوات وبرامج على مدار الساعة 🎧";
  const a=$("audio");
+ try{ if(!window.__radioGain){const ctx=new (window.AudioContext||window.webkitAudioContext)();a.crossOrigin="anonymous";const src=ctx.createMediaElementSource(a);window.__radioGain=ctx.createGain();src.connect(window.__radioGain);window.__radioGain.connect(ctx.destination);window.__radioCtx=ctx;} window.__radioCtx.resume(); }catch(e){}
  a.onerror=()=>{ if(mode==="radio"&&radioIdx<RADIO_STREAMS.length-1){radioIdx++;a.src=RADIO_STREAMS[radioIdx];a.play().catch(()=>{});} };
- a.src=RADIO_STREAMS[radioIdx]; a.volume=actualVol()/100; a.muted=(curVol===0);
+ a.src=RADIO_STREAMS[radioIdx]; a.volume=1; a.muted=(curVol===0); if(window.__radioGain)window.__radioGain.gain.value=actualVol()/100*3;
  try{await a.play(); playing=true; setPlayingUI(true,false); setStatus("الإذاعة شغالة 📻"); toast("📻 إذاعة القرآن الكريم من القاهرة");}
  catch(e){ toast("مش قادر أشغّل الإذاعة دلوقتي"); }
  reportState(true);
@@ -819,7 +820,7 @@ function applyVolume(){
    player.setVolume(actualVol());
   }catch(e){}
  }
- try{$("audio").volume=actualVol()/100; $("audio").muted=(curVol===0);}catch(e){}
+ try{if(mode==="radio"&&window.__radioGain){$("audio").volume=1;window.__radioGain.gain.value=actualVol()/100*3;}else $("audio").volume=actualVol()/100; $("audio").muted=(curVol===0);}catch(e){}
  syncVolUI();
 }
 function setVolume(v,quiet){
