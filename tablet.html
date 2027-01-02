@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-radio4"; /* bump on every push */
+const BUILD="2027-01-02-radio5"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -1098,7 +1098,7 @@ function trimClip(samples){ // drop leading/trailing silence: smaller upload, fa
 }
 async function gemSend(samples){
  if(!voiceOn)return;
- const wasPlaying=!!playing, wasFollowUp=Date.now()<window.__followUpUntil;
+ const wasPlaying=!!playing, wasFollowUp=Date.now()<window.__followUpUntil||Date.now()<window.__talkUntil;
  if(gemBusy){gemPending=samples;return;} // keep only the latest clip, never lose the newest words
  gemBusy=true; voiceStatus("سمعتك… بفكر 🎧");
  try{
@@ -1124,6 +1124,12 @@ async function gemSend(samples){
      recitation (worker prompt). Empty = background: mild, short gate
      raise only — the old 1.9x/20s punishment locked Youssef out. */
   if(!heard&&!reply){window.__gateBoostUntil=Date.now()+6000;voiceStatus("بسمعك… اتكلم على طول");return;}
+  /* Wake-word only (Youssef 2027-01-02 "لما اناديه"): outside a talk/follow-up
+     window (double-clap or mic tap), act only if he called Muse by name.
+     Radio/room speech without the name is discarded silently. */
+  const wake=/ميوز|muse|يا\s*موس|هيي?\s*ميوز/i.test(heard);
+  if(!wasFollowUp&&!wake){window.__gateBoostUntil=Date.now()+8000;voiceStatus("بسمعك… ناديني: يا ميوز");return;}
+  heard=heard.replace(/^.*?(يا\s*)?ميوز[،,:]?\s*/i,"").trim()||heard;
   if(action==="volume_set"&&j.value===lastVolAction.v&&Date.now()-lastVolAction.at<10000){action="none";reply="";}
   if(action==="volume_set")lastVolAction={v:j.value,at:Date.now()};
   if(heard){voiceStatus("سمعت: «"+heard+"»");
