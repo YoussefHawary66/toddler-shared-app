@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-kiosk5"; /* bump on every push */
+const BUILD="2027-01-02-kiosk6"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -240,7 +240,7 @@ let curVol=parseInt(localStorage.getItem("tabletVol")||"80",10); if(isNaN(curVol
    dB-linear/log scale — every +10% on the slider = +4dB heard, same step
    everywhere. actual = 10^(%/50): 100->100, 90->63, 80->40, 60->16,
    50->10, 30->4, 20->2.5, 10->1.6, 1->1.05. 0 = mute. */
-function actualVol(v){v=(v===undefined?curVol:v); if(!(v>0))return 0; return Math.pow(10,v/50);}
+function actualVol(v){v=(v===undefined?curVol:v); if(!(v>0))return 0; return Math.pow(v,1.5)/10; /* v4: 15%->5.8 vs 1%->min, audible gap (Youssef 2027-01-02) */}
 if(localStorage.getItem("tabletVolScale")!=="3"){ // migrate to same loudness: v2 square % or old linear %
  if(localStorage.getItem("tabletVol")!==null&&curVol>0){
   const prevActual=localStorage.getItem("tabletVolScale")==="2"?curVol*curVol/100:curVol;
