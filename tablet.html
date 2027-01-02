@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-radio3"; /* bump on every push */
+const BUILD="2027-01-02-radio4"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -898,6 +898,7 @@ setInterval(()=>syncVolUI(),400);
 
 /* ===== Announcements (TTS) + toast ===== */
 function announce(text){
+ window.__lastSpeak={t:text,ts:Date.now(),src:"announce"}; reportState(true);
  toast("📢 "+text);
  try{
   const u=new SpeechSynthesisUtterance(text); u.lang="ar-EG"; u.rate=.92;
@@ -972,7 +973,7 @@ async function reportState(force){
  try{localStorage.setItem("tabletWantPlay",wantPlay?"1":"0");}catch(e){}
  try{const f=document.querySelector("#quran iframe"); if(f&&f.contentWindow)f.contentWindow.postMessage(JSON.stringify({tabletQuran:true,wantPlay:!!wantPlay,volume:actualVol()}),"*");}catch(e){}
  let apDiag=""; try{apDiag=(navigator.getAutoplayPolicy?navigator.getAutoplayPolicy("mediaelement"):"?")+"/"+(document.featurePolicy&&document.featurePolicy.allowsFeature?document.featurePolicy.allowsFeature("autoplay"):"?");}catch(e){}
- const state={action:"_state",ts:Date.now(),autoplayPolicy:apDiag,autoMode:localStorage.getItem("tabletAutoMode")||"muted",script:window.__scriptInfo||null,playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,mode:mode,radioPlaying:mode==="radio"&&!$("audio").paused,sleepBright:(()=>{try{return parseFloat(localStorage.getItem("tabletSleepBright"))||28;}catch(e){return 28;}})(),bright:(()=>{try{return parseFloat(localStorage.getItem("tabletBright"))||100;}catch(e){return 100;}})(),build:BUILD,userActivation:ua};
+ const state={action:"_state",ts:Date.now(),autoplayPolicy:apDiag,autoMode:localStorage.getItem("tabletAutoMode")||"muted",script:window.__scriptInfo||null,playerState:st,playing:st===1,wantPlay,ytReady,videoId:vid,title,currentTime:t,duration:dur,muted,volume:vol,curVol,actualVol:actualVol(),quality,adhan:!!window.__adhanPlaying,sleep:sleepOn,mode:mode,radioPlaying:mode==="radio"&&!$("audio").paused,voiceOn:(typeof voiceOn!=="undefined"?voiceOn:null),lastSpeak:window.__lastSpeak||null,sleepBright:(()=>{try{return parseFloat(localStorage.getItem("tabletSleepBright"))||28;}catch(e){return 28;}})(),bright:(()=>{try{return parseFloat(localStorage.getItem("tabletBright"))||100;}catch(e){return 100;}})(),build:BUILD,userActivation:ua};
  const sig=JSON.stringify([st,vid,muted,vol,curVol,wantPlay,ytReady]);
  if(!force&&sig===lastStateSig&&st!==1)return; // heartbeat on change; while PLAYING report each tick so time-advance is visible
  lastStateSig=sig;
@@ -1063,9 +1064,10 @@ async function speakReply(text,action){
  if(!text)return;
  const resumeQuran=playing&&action==="none";
  if(resumeQuran){try{player.pauseVideo();}catch(e){} playing=false;}
+ window.__lastSpeak={t:text,ts:Date.now(),src:"voice"}; reportState(true);
  ttsSpeaking=true; voiceStatus("ميوز: \u00ab"+text+"\u00bb");
  const done=()=>{if(!ttsSpeaking)return;ttsSpeaking=false;ttsUntil=Date.now()+900;
-   if(resumeQuran||action==="play_quran"||action==="next"||action==="resume"){wantPlay=true;try{player.playVideo();}catch(e){} ensurePlaying();}
+   if((resumeQuran||action==="play_quran"||action==="next"||action==="resume")&&mode==="youtube"){wantPlay=true;try{player.playVideo();}catch(e){} ensurePlaying();}
    if(voiceOn)voiceStatus("بسمعك\u2026 اتكلم");};
  try{
   speechSynthesis.cancel();
