@@ -209,7 +209,7 @@ body.expanded #controls button{font-size:14px;padding:8px 14px;opacity:.94;box-s
 
 <script>
 /* ===== Config (Muse edits this / pushes updates) ===== */
-const BUILD="2027-01-02-radio2"; /* bump on every push */
+const BUILD="2027-01-02-radio3"; /* bump on every push */
 const CFG={
  playlist:"PL2sQIqvaAqz1ryOy6J214h7tleXldQvje", // Youssef Quran playlist, 90 videos
  lat:30.03, lon:31.47, city:"القاهرة الجديدة",
@@ -496,12 +496,12 @@ function onYouTubeIframeAPIReady(){
  const autoMode=localStorage.getItem("tabletAutoMode")||"muted";
  const host=autoMode==="nocookie"?"https://www.youtube-nocookie.com":"https://www.youtube.com";
  const muteParam=(autoMode==="direct"||autoMode==="nocookie")?0:1;
- f.src=host+"/embed?enablejsapi=1&autoplay="+(wantAuto?1:0)+"&mute="+muteParam+"&playsinline=1&rel=0&modestbranding=1&controls=1&listType=playlist&list="+CFG.playlist+"&vq=tiny&origin="+encodeURIComponent(location.origin);
+ f.src=host+"/embed?enablejsapi=1&autoplay="+((wantAuto&&mode!=="radio")?1:0)+"&mute="+muteParam+"&playsinline=1&rel=0&modestbranding=1&controls=1&listType=playlist&list="+CFG.playlist+"&vq=tiny&origin="+encodeURIComponent(location.origin);
  holder.replaceWith(f);
  player=new YT.Player(f,{width:"100%",height:"100%",
   events:{onReady:()=>{ytReady=true; try{const f=player.getIframe&&player.getIframe(); if(f)f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");}catch(_){} fitPlayer(); setTimeout(fitPlayer,500); try{player.setShuffle(true);}catch(e){} applyVolume(); force144(); {const l=loadLast(); setStatus(l&&l.videoId?"جاهز — دوس شغّل القرآن يكمّل آخر فيديو":"جاهز — دوس شغّل القرآن");
-            if(localStorage.getItem("tabletWantPlay")==="1"){wantPlay=true;$("quran").classList.add("on");ensurePlaying();}}},
-          onStateChange:e=>{ fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{
+            if(localStorage.getItem("tabletWantPlay")==="1"){wantPlay=true;$("quran").classList.add("on");if(mode==="radio")playRadio();else ensurePlaying();}}},
+          onStateChange:e=>{ if(mode==="radio"&&(e.data===1||e.data===3)){try{player.pauseVideo();}catch(_){} return;} fitPlayer(); showQuality(); setTimeout(()=>{try{reportState(true);}catch(_){}} ,300); if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){playing=true;if(e.data===YT.PlayerState.PLAYING&&curVol>0){try{
               if(!navigator.userActivation||navigator.userActivation.hasBeenActive){player.unMute();player.setVolume(actualVol());}
               else if(Date.now()>(window.__nextUnmuteAt||0)){const __d=localStorage.getItem("tabletAutoMode")==="longdelay"?20000:3000;window.__nextUnmuteAt=Date.now()+__d+30000;clearTimeout(window.__unmuteT);window.__unmuteT=setTimeout(()=>{try{if(wantPlay&&player.getPlayerState()===YT.PlayerState.PLAYING){
                 if(localStorage.getItem("tabletAutoMode")==="ramp"){player.setVolume(0);player.unMute();let v=0;clearInterval(window.__rampT);window.__rampT=setInterval(()=>{v=Math.min(actualVol(),v+0.2);try{player.setVolume(v);}catch(_){} if(v>=actualVol()){clearInterval(window.__rampT);reportState(true);}},500);}
@@ -523,7 +523,7 @@ function onYouTubeIframeAPIReady(){
  try{const f=document.querySelector("#quran iframe"); if(f)f.setAttribute("allow","accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");}catch(_){}
 }
 /* ===== mp3quran (default, zero ads) — shuffle reciter+surah, never surah 1 first ===== */
-let recitersCache=null, mode="youtube";
+let recitersCache=null, mode=localStorage.getItem("tabletMode")==="radio"?"radio":"youtube";
 /* All three round buttons work INSIDE the interface (Youssef 2027-01-01):
    playlist picker, YouTube search, Amjad Samir latest — pick a video and
    it plays in the dashboard player. No new tabs. */
@@ -564,8 +564,8 @@ function runYoutubeSearch(){
 const RADIO_STREAMS=["https://stream.radiojar.com/8s5u5tpdtwzuv","https://n0a.radiojar.com/0tpy1h0kxtzuv"];
 let radioIdx=0;
 async function playRadio(){
- mode="radio"; wantPlay=true; localStorage.setItem("tabletWantPlay","1");
- try{if(player)player.pauseVideo();}catch(e){}
+ mode="radio"; localStorage.setItem("tabletMode","radio"); wantPlay=true; localStorage.setItem("tabletWantPlay","1");
+ try{if(player)player.pauseVideo();}catch(e){} [500,1500,3000,6000].forEach(ms=>setTimeout(()=>{if(mode==="radio"){try{player.pauseVideo();}catch(e){}}},ms));
  $("quran").classList.add("on"); $("mp3view").classList.add("on"); $("player").style.display="none";
  $("surahName").textContent="📻 إذاعة القرآن الكريم";
  $("reciterName").textContent="من القاهرة · 98.2 FM · بث مباشر";
@@ -673,7 +673,7 @@ setInterval(()=>{
 },2000);
 function playYoutube(){
  wantPlay=true; playRequestedAt=Date.now();
- mode="youtube";
+ mode="youtube"; localStorage.setItem("tabletMode","youtube");
  $("quran").classList.add("on"); fitPlayer(); setTimeout(fitPlayer,300); $("mp3view").classList.remove("on"); $("player").style.display="block";
  $("audio").pause();
  if(!ytReady){toast("ثانية واحدة، اليوتيوب بيجهز…");return;}
